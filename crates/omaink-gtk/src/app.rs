@@ -244,17 +244,32 @@ fn build_window(app: &adw::Application) {
     }
 
     install_shortcuts(&window, &canvas, &split, toggle_fullscreen);
-    // Ctrl+F → sidebar title search (reveals the sidebar if hidden).
+    // Ctrl+F or / → sidebar title search (reveals the sidebar if hidden).
     {
         let find = gtk::EventControllerKey::new();
         find.set_propagation_phase(gtk::PropagationPhase::Capture);
         let sb = sidebar.clone();
         let split = split.clone();
+        let win = window.downgrade();
         find.connect_key_pressed(move |_, key, _, m| {
             if matches!(key, gdk::Key::f | gdk::Key::F) && m.contains(gdk::ModifierType::CONTROL_MASK) {
                 split.set_show_sidebar(true);
                 sb.focus_search();
                 return glib::Propagation::Stop;
+            }
+            // "/" jumps to the search too, unless the key is text being typed
+            // (a text box, the search field itself, a dialog entry).
+            let plain = !m.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK);
+            if key == gdk::Key::slash && plain {
+                let typing = win
+                    .upgrade()
+                    .and_then(|w| gtk::prelude::GtkWindowExt::focus(&w))
+                    .is_some_and(|f| f.is::<gtk::TextView>() || f.is::<gtk::Text>() || f.is::<gtk::Editable>());
+                if !typing {
+                    split.set_show_sidebar(true);
+                    sb.focus_search();
+                    return glib::Propagation::Stop;
+                }
             }
             glib::Propagation::Proceed
         });

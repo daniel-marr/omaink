@@ -6,6 +6,8 @@
 - Selected text box: drag its left or right edge (the bar handles) to change the wrap width; the text reflows and keeps its size. Corner handles still scale.
 - Finishing a text box (click off it, or Escape) switches back to the pointer with that box selected, ready to move or resize; the click does not start a new box.
 - Toolbar: the Text button moved to the end of its group, next to the eraser.
+- Sidebar bottom bar: the notebook switcher and shortcuts popovers open above the bar (its buttons stay clickable) and both line up with the notebook switcher's left edge, inside the window. The shortcuts list covers the new text box gestures.
+- Press / anywhere (outside a text field) to jump to the note search; a "/" keycap in the field shows the shortcut while it is empty and unfocused. Esc clears the search and leaves the field. The field has no clear (✕) button.
 - Text boxes always fit their text: the stored height is refreshed whenever the box is laid out, so the selection frame and hit area never fall short when line spacing, rules or the font change.
 - The app now looks like Omarchy's own apps: built on
   [omarchy-ui](https://github.com/omacom/omarchy-ui) (vendored and compiled

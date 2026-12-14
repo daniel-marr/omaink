@@ -275,6 +275,25 @@ menubutton.flat > button:checked {{
     min-height: 28px;
     padding: 2px 4px;
 }}
+/* The note search shows no icons (GTK re-shows the clear icon as text
+   changes, so hide it in CSS too). */
+.sidebar-search > image {{
+    opacity: 0;
+    -gtk-icon-size: 0;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}}
+/* The "/" shortcut hint inside the search field: a small keycap. */
+.key-hint {{
+    font-size: {caption}px;
+    color: var(--om-fg);
+    border: 1px solid var(--om-normal-border);
+    border-radius: {rs}px;
+    padding: 0 5px;
+    min-width: 8px;
+}}
 .zoom-indicator {{
     font-size: {caption}px;
     min-width: 44px;

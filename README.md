@@ -35,7 +35,7 @@ The same note under the light Catppuccin Latte theme: the app follows whichever 
 One command, per user, no root for OmaInk itself (Omarchy or any Arch-based Wayland desktop, x86_64):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/daniel-marr/omaink/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/daniel-marr/omarchy-app-omaink/main/install.sh | bash
 ```
 
 [`install.sh`](install.sh) installs any missing system libraries (`gtk4`, `libadwaita`, `json-glib`) with pacman, downloads the latest release binary from [Releases](../../releases), checks its SHA-256, and runs `omaink --install`. To pin a version: `OMAINK_VERSION=v0.1.0-alpha.2 bash install.sh`. Prefer not to pipe into bash? Download `omaink-x86_64-linux` from Releases yourself, then:
@@ -74,8 +74,8 @@ Bump `version` in `Cargo.toml`, give the CHANGELOG section that version, then pu
 Requires Rust 1.92+, a C compiler, GTK 4.18+, libadwaita 1.6+ and json-glib (on Omarchy/Arch: `sudo pacman -S --needed rust base-devel gtk4 libadwaita json-glib`). The [omarchy-ui](https://github.com/omacom/omarchy-ui) kit that gives OmaInk its Omarchy look is vendored in `vendor/omarchy-ui` and compiled into the binary, so nothing else needs installing.
 
 ```sh
-git clone https://github.com/daniel-marr/omaink.git
-cd omaink
+git clone https://github.com/daniel-marr/omarchy-app-omaink.git
+cd omarchy-app-omaink
 cargo test --workspace
 cargo run -p omaink-gtk --release
 ```

@@ -14,7 +14,7 @@ version = "0.1.0-alpha.2"
 edition = "2021"
 authors = ["Daniel Marr (think3.co)"]
 license = "GPL-3.0-or-later"
-repository = "https://github.com/daniel-marr/omaink"
+repository = "https://github.com/daniel-marr/omarchy-app-omaink"
 rust-version = "1.92"
 
 [workspace.dependencies]

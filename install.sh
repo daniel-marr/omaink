@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OmaInk one-line installer (per user, no root for OmaInk itself):
 #
-#   curl -fsSL https://raw.githubusercontent.com/daniel-marr/omaink/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/daniel-marr/omarchy-app-omaink/main/install.sh | bash
 #
 # Downloads the latest release binary, checks its SHA-256, and lets it install
 # itself (`omaink --install`): ~/.local/bin/omaink, the launcher entry and the
@@ -14,7 +14,7 @@
 # Uninstall:  omaink --uninstall   (notes, settings and state are kept)
 set -euo pipefail
 
-REPO="daniel-marr/omaink"
+REPO="daniel-marr/omarchy-app-omaink"
 ASSET="omaink-x86_64-linux"
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }

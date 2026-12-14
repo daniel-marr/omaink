@@ -48,6 +48,9 @@ struct Inner {
     anchor: RefCell<Option<PathBuf>>,
     row_refs: RefCell<Vec<RowRef>>,
     editing: RefCell<Option<usize>>,
+    /// A note whose row should open in the inline rename field on the next
+    /// rebuild (set when a note is created).
+    rename_next: RefCell<Option<PathBuf>>,
     collapsed: RefCell<HashSet<FolderId>>,
     drag: RefCell<Option<RowRef>>,
     on_open_note: RefCell<Option<Box<dyn Fn(&Path)>>>,
@@ -192,6 +195,7 @@ impl Sidebar {
             anchor: RefCell::new(None),
             row_refs: RefCell::new(Vec::new()),
             editing: RefCell::new(None),
+            rename_next: RefCell::new(None),
             collapsed: RefCell::new(collapsed),
             drag: RefCell::new(None),
             on_open_note: RefCell::new(None),
@@ -261,13 +265,7 @@ impl Sidebar {
         }
 
         let sb = sidebar.clone();
-        new_note_btn.connect_clicked(move |_| {
-            if let Some((_, path)) = sb.inner.library.new_note(None) {
-                sb.set_selected(&path);
-                sb.refresh_idle();
-                sb.open_path(&path);
-            }
-        });
+        new_note_btn.connect_clicked(move |_| sb.create_note(None));
         let sb = sidebar.clone();
         new_folder_btn.connect_clicked(move |_| {
             sb.inner.library.new_folder(None);
@@ -352,6 +350,28 @@ impl Sidebar {
         *self.inner.selected.borrow_mut() = Some(path.to_path_buf());
     }
 
+    /// Create a note (in `folder`, or at the top level), open it, and put its
+    /// sidebar row straight into the rename field so it can be named at once:
+    /// type, then Enter (Esc keeps "Untitled").
+    fn create_note(&self, folder: Option<FolderId>) {
+        let Some((_, path)) = self.inner.library.new_note(folder) else { return };
+        if let Some(id) = folder {
+            // The new row must be visible to be renamed.
+            if self.inner.collapsed.borrow_mut().remove(&id) {
+                self.save_view_state();
+            }
+        }
+        if !self.inner.query.borrow().is_empty() {
+            // A title filter would hide the new "Untitled" row.
+            self.inner.search.set_text("");
+            self.inner.query.borrow_mut().clear();
+        }
+        self.set_selected(&path);
+        self.open_path(&path);
+        *self.inner.rename_next.borrow_mut() = Some(path);
+        self.refresh_idle();
+    }
+
     fn open_path(&self, path: &Path) {
         *self.inner.selected.borrow_mut() = Some(path.to_path_buf());
         if let Some(cb) = self.inner.on_open_note.borrow().as_ref() {
@@ -418,7 +438,8 @@ impl Sidebar {
             list.remove(&child);
         }
         let selected = self.inner.selected.borrow().clone();
-        let editing = *self.inner.editing.borrow();
+        let rename_next = self.inner.rename_next.borrow_mut().take();
+        let mut editing = *self.inner.editing.borrow();
         let collapsed = self.inner.collapsed.borrow().clone();
 
         let mut refs = Vec::new();
@@ -463,6 +484,10 @@ impl Sidebar {
             }
 
             let is_selected = matches!(&row, Row::Note { path, .. } if selected.as_deref() == Some(path.as_path()));
+            if matches!(&row, Row::Note { path, .. } if rename_next.as_deref() == Some(path.as_path())) {
+                editing = Some(visible_idx);
+                *self.inner.editing.borrow_mut() = editing;
+            }
             let (list_row, rref) =
                 self.build_row(&row, visible_idx, editing == Some(visible_idx), is_collapsed_folder);
             list.append(&list_row);
@@ -581,6 +606,15 @@ impl Sidebar {
             });
             entry.add_controller(keys);
             entry.grab_focus();
+            // The row isn't mapped yet; focus again once it is, selecting the
+            // whole title so typing replaces "Untitled".
+            entry.connect_map(|e| {
+                let e = e.clone();
+                glib::idle_add_local_once(move || {
+                    e.grab_focus();
+                    e.select_region(0, -1);
+                });
+            });
         } else {
             let label = gtk::Label::new(Some(&title_text));
             label.set_xalign(0.0);
@@ -744,12 +778,8 @@ impl Sidebar {
                 let sb = self.clone();
                 let pop = popover.clone();
                 new_note.connect_clicked(move |_| {
-                    if let Some((_, path)) = sb.inner.library.new_note(Some(id)) {
-                        sb.set_selected(&path);
-                        sb.refresh_idle();
-                        sb.open_path(&path);
-                    }
                     pop.popdown();
+                    sb.create_note(Some(id));
                 });
                 let sb = self.clone();
                 let pop = popover.clone();

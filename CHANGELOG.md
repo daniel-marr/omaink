@@ -4,6 +4,8 @@
 
 - README: new screenshots of the current UI (Tokyo Night and Catppuccin Latte), shown at the top.
 - Repository renamed to `omarchy-app-omaink`; the install command, README and crate metadata point at the new name (old URLs redirect).
+- New notes (the sidebar's new-note button, or a folder's "New note here") open with their sidebar name field focused and "Untitled" selected: type a name and press Enter. Esc keeps "Untitled".
+- Fix: renaming the open note after moving it into a folder put it back at the top level. Saves of the open note (rename, autosave, page background, switching notes) now keep the folder and position the sidebar gave it.
 
 ## 0.1.0-alpha.2 — 2026-12-14
 

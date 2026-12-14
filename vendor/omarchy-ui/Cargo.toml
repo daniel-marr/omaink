@@ -1,0 +1,12 @@
+# OmaInk: the vendored omarchy-ui crates as their own workspace (they inherit
+# edition/licence from it, as upstream's do). See VENDORED.md.
+[workspace]
+resolver = "3"
+members = ["crates/omarchy-theme", "crates/omarchy-theme-ffi", "gtk/rust/omarchy-gtk"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+omarchy-theme = { path = "crates/omarchy-theme" }

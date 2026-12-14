@@ -1,0 +1,20 @@
+[package]
+name = "omarchy-gtk"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Omarchy UI for gtk4-rs: the live Omarchy theme and the component kit, bound from libomarchy-gtk-1"
+links = "omarchy-gtk-1"
+
+# OmaInk: libomarchy-gtk-1 and libomarchy-theme are compiled into the crate
+# (build.rs, and the omarchy-theme-ffi rlib) instead of found via pkg-config,
+# so the app binary needs no omarchy-ui packages installed.
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+glib = "0.22"
+omarchy-theme-ffi = { path = "../../../crates/omarchy-theme-ffi" }
+
+[build-dependencies]
+pkg-config = "0.3"
+cc = "1"

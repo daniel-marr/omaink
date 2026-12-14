@@ -159,9 +159,8 @@ fn pen_glyph(cfg: PenCfg, rgba: gdk::RGBA) -> gtk::DrawingArea {
 
 fn draw_pen(cr: &gtk::cairo::Context, tool: Tool, rgba: gdk::RGBA, w: f64, h: f64) {
         let cx = w / 2.0;
-        let set = |cr: &gtk::cairo::Context| {
-            cr.set_source_rgba(rgba.red() as f64, rgba.green() as f64, rgba.blue() as f64, 1.0)
-        };
+        // Ink-coloured parts (band, nib) get the kit's 1px track rim, as
+        // SwatchStrip chips do, so dark inks read on a dark toolbar.
         match tool {
             Tool::Highlighter => {
                 // Same height as the pencil: barrel from 6% down to a
@@ -170,9 +169,8 @@ fn draw_pen(cr: &gtk::cairo::Context, tool: Tool, rgba: gdk::RGBA, w: f64, h: f6
                 cr.set_source_rgb(0.18, 0.19, 0.25);
                 rounded_rect(cr, cx - bw / 2.0, h * 0.06, bw, h * 0.56, 2.5);
                 let _ = cr.fill();
-                set(cr);
-                cr.rectangle(cx - bw / 2.0 + 2.0, h * 0.16, bw - 4.0, h * 0.16);
-                let _ = cr.fill();
+                                cr.rectangle(cx - bw / 2.0 + 2.0, h * 0.16, bw - 4.0, h * 0.16);
+                fill_with_rim(cr, rgba);
                 let tw = bw * 0.62;
                 cr.set_source_rgb(0.30, 0.31, 0.38);
                 cr.move_to(cx - bw / 2.0, h * 0.62);
@@ -181,13 +179,12 @@ fn draw_pen(cr: &gtk::cairo::Context, tool: Tool, rgba: gdk::RGBA, w: f64, h: f6
                 cr.line_to(cx - tw / 2.0, h * 0.78);
                 cr.close_path();
                 let _ = cr.fill();
-                set(cr);
-                cr.move_to(cx - tw / 2.0, h * 0.78);
+                                cr.move_to(cx - tw / 2.0, h * 0.78);
                 cr.line_to(cx + tw / 2.0, h * 0.78);
                 cr.line_to(cx + tw / 2.0, h * 0.86);
                 cr.line_to(cx - tw / 2.0, h * 0.96);
                 cr.close_path();
-                let _ = cr.fill();
+                fill_with_rim(cr, rgba);
             }
             Tool::Pencil => {
                 let bw = w * 0.40;
@@ -200,33 +197,30 @@ fn draw_pen(cr: &gtk::cairo::Context, tool: Tool, rgba: gdk::RGBA, w: f64, h: f6
                 cr.line_to(cx, h * 0.96);
                 cr.close_path();
                 let _ = cr.fill();
-                set(cr);
-                cr.move_to(cx - bw * 0.18, h * 0.84);
+                                cr.move_to(cx - bw * 0.18, h * 0.84);
                 cr.line_to(cx + bw * 0.18, h * 0.84);
                 cr.line_to(cx, h * 0.96);
                 cr.close_path();
-                let _ = cr.fill();
+                fill_with_rim(cr, rgba);
             }
             Tool::Pen | Tool::Shape => {
                 let bw = w * 0.40;
                 cr.set_source_rgb(0.18, 0.19, 0.25);
                 rounded_rect(cr, cx - bw / 2.0, h * 0.06, bw, h * 0.56, 2.0);
                 let _ = cr.fill();
-                set(cr);
-                cr.rectangle(cx - bw / 2.0, h * 0.50, bw, h * 0.10);
-                let _ = cr.fill();
+                                cr.rectangle(cx - bw / 2.0, h * 0.50, bw, h * 0.10);
+                fill_with_rim(cr, rgba);
                 cr.set_source_rgb(0.30, 0.31, 0.38);
                 cr.move_to(cx - bw / 2.0, h * 0.62);
                 cr.line_to(cx + bw / 2.0, h * 0.62);
                 cr.line_to(cx, h * 0.92);
                 cr.close_path();
                 let _ = cr.fill();
-                set(cr);
-                cr.move_to(cx - bw * 0.20, h * 0.80);
+                                cr.move_to(cx - bw * 0.20, h * 0.80);
                 cr.line_to(cx + bw * 0.20, h * 0.80);
                 cr.line_to(cx, h * 0.97);
                 cr.close_path();
-                let _ = cr.fill();
+                fill_with_rim(cr, rgba);
             }
         }
 }
@@ -267,6 +261,86 @@ fn draw_eraser(cr: &gtk::cairo::Context, w: f64, h: f64) {
     let _ = cr.stroke();
 }
 
+/// Set a glyph's colour: the widget's CSS foreground (omarchy-ui's, so it
+/// follows the theme, dims when the button is disabled and fades on a theme
+/// switch), times `alpha`.
+fn glyph_source(cr: &gtk::cairo::Context, area: &gtk::DrawingArea, alpha: f64) {
+    let fg = area.color();
+    set_source(cr, fg, fg.alpha() as f64 * alpha);
+}
+
+/// A colour from the live Omarchy theme, as on screen (mid-fade included).
+fn theme_color(path: &str) -> gdk::RGBA {
+    omarchy_gtk::Theme::default()
+        .paint_color(path)
+        .unwrap_or_else(|| gdk::RGBA::new(0.5, 0.5, 0.5, 1.0))
+}
+
+/// The kit's track colour (foreground at 12%): the 1px rim SwatchStrip
+/// draws on every colour chip so a background-coloured chip still shows.
+fn track() -> gdk::RGBA {
+    theme_color("roles.track")
+}
+
+/// Small parts' corner radius: the theme's radius capped at 4.
+fn radius_small() -> f64 {
+    omarchy_gtk::Theme::default().number("radius").clamp(0.0, 4.0)
+}
+
+/// Fill the current path with `ink`, then rim it with the track colour.
+fn fill_with_rim(cr: &gtk::cairo::Context, ink: gdk::RGBA) {
+    set_source(cr, ink, 1.0);
+    let _ = cr.fill_preserve();
+    let t = track();
+    set_source(cr, t, t.alpha() as f64);
+    cr.set_line_width(1.0);
+    let _ = cr.stroke();
+}
+
+/// A thickness choice: the dot itself (foreground, so any ink's size shows)
+/// with the state drawn as a ring hugging the dot, xxs outside it: accent
+/// when chosen, the hover border under the pointer or keys. No button box.
+fn draw_thickness_dot(cr: &gtk::cairo::Context, area: &gtk::DrawingArea, d: f64, chosen: bool) {
+    let (cx, cy) = (area.width() as f64 / 2.0, area.height() as f64 / 2.0);
+    set_source(cr, theme_color("palette.foreground"), 1.0);
+    cr.arc(cx, cy, d / 2.0, 0.0, std::f64::consts::TAU);
+    let _ = cr.fill();
+    let hot = area.parent().is_some_and(|b| {
+        let f = b.state_flags();
+        f.contains(gtk::StateFlags::PRELIGHT) || f.contains(gtk::StateFlags::FOCUS_VISIBLE)
+    });
+    let ring = if chosen {
+        Some(theme_color("palette.accent"))
+    } else if hot {
+        omarchy_gtk::Theme::default().paint_color("controls.hover.border.color")
+    } else {
+        None
+    };
+    if let Some(c) = ring {
+        set_source(cr, c, c.alpha() as f64);
+        cr.set_line_width(2.0);
+        cr.arc(cx, cy, d / 2.0 + 2.0 + 1.0, 0.0, std::f64::consts::TAU);
+        let _ = cr.stroke();
+    }
+}
+
+/// The button around a thickness dot: no chrome of its own; it repaints
+/// the dot's ring when hover / focus change.
+fn thickness_button(area: &gtk::DrawingArea) -> gtk::Button {
+    let dot = gtk::Button::new();
+    dot.add_css_class("flat");
+    dot.add_css_class("thickness-btn");
+    dot.set_child(Some(area));
+    let a = area.clone();
+    dot.connect_state_flags_changed(move |_, _| a.queue_draw());
+    dot
+}
+
+/// The toolbar's background, for glyph parts punched out of a shape.
+fn toolbar_bg() -> gdk::RGBA {
+    theme_color("palette.background")
+}
+
 /// Insert-image icon: a framed picture (mountains + sun) with a plus badge,
 /// drawn at full toolbar size so it reads like the other tools.
 fn image_glyph() -> gtk::DrawingArea {
@@ -275,12 +349,13 @@ fn image_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         let w = w as f64;
         let h = h as f64;
-        let fg = (0.78, 0.82, 0.96);
+        let fg = a.color();
+        let bg = toolbar_bg();
         // Frame.
-        cr.set_source_rgb(fg.0, fg.1, fg.2);
+        set_source(cr, fg, fg.alpha() as f64);
         cr.set_line_width(1.6);
         rounded_rect(cr, w * 0.06, h * 0.12, w * 0.74, h * 0.70, 2.5);
         let _ = cr.stroke();
@@ -297,13 +372,13 @@ fn image_glyph() -> gtk::DrawingArea {
         let _ = cr.fill();
         // Plus badge (bottom-right), punched out of the frame.
         let (bx, by, br) = (w * 0.80, h * 0.76, w * 0.17);
-        cr.set_source_rgb(0.086, 0.086, 0.118);
+        set_source(cr, bg, 1.0);
         cr.arc(bx, by, br + 1.2, 0.0, std::f64::consts::TAU);
         let _ = cr.fill();
-        cr.set_source_rgb(fg.0, fg.1, fg.2);
+        set_source(cr, fg, fg.alpha() as f64);
         cr.arc(bx, by, br, 0.0, std::f64::consts::TAU);
         let _ = cr.fill();
-        cr.set_source_rgb(0.086, 0.086, 0.118);
+        set_source(cr, bg, 1.0);
         cr.set_line_width(1.6);
         cr.move_to(bx - br * 0.55, by);
         cr.line_to(bx + br * 0.55, by);
@@ -333,10 +408,10 @@ fn text_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         let w = w as f64;
         let h = h as f64;
-        cr.set_source_rgb(0.78, 0.82, 0.96);
+        glyph_source(cr, a, 1.0);
         // Top bar with small serifs.
         cr.rectangle(w * 0.18, h * 0.14, w * 0.64, h * 0.14);
         cr.rectangle(w * 0.18, h * 0.14, w * 0.07, h * 0.24);
@@ -358,10 +433,10 @@ fn hand_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         let k = (w.min(h) as f64) / 24.0;
         cr.scale(k, k);
-        cr.set_source_rgb(0.78, 0.82, 0.96);
+        glyph_source(cr, a, 1.0);
         cr.set_line_width(1.8);
         cr.set_line_cap(gtk::cairo::LineCap::Round);
         cr.set_line_join(gtk::cairo::LineJoin::Round);
@@ -402,25 +477,25 @@ fn ruled_page_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         let w = w as f64;
         let h = h as f64;
         // Page outline.
-        cr.set_source_rgba(0.78, 0.82, 0.96, 0.9);
+        glyph_source(cr, a, 0.9);
         cr.set_line_width(1.3);
         rounded_rect(cr, w * 0.12, h * 0.08, w * 0.76, h * 0.84, 2.5);
         let _ = cr.stroke();
         // Rule lines.
         cr.set_line_width(1.1);
-        cr.set_source_rgba(0.62, 0.67, 0.84, 0.8);
+        glyph_source(cr, a, 0.5);
         for i in 1..=3 {
             let y = h * (0.22 + 0.20 * i as f64);
             cr.move_to(w * 0.20, y);
             cr.line_to(w * 0.80, y);
             let _ = cr.stroke();
         }
-        // Red margin line.
-        cr.set_source_rgba(0.93, 0.45, 0.53, 0.95);
+        // Red margin line, in the theme's urgent red like the page margin.
+        set_source(cr, theme_color("palette.urgent"), 0.95);
         cr.move_to(w * 0.30, h * 0.12);
         cr.line_to(w * 0.30, h * 0.88);
         let _ = cr.stroke();
@@ -435,10 +510,10 @@ fn shapes_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         let w = w as f64;
         let h = h as f64;
-        cr.set_source_rgb(0.78, 0.82, 0.96);
+        glyph_source(cr, a, 1.0);
         cr.set_line_width(1.5);
         cr.rectangle(w * 0.12, h * 0.12, w * 0.52, h * 0.52);
         let _ = cr.stroke();
@@ -455,7 +530,7 @@ fn invert_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         let w = w as f64;
         let h = h as f64;
         let r = w.min(h) * 0.38;
@@ -466,7 +541,7 @@ fn invert_glyph() -> gtk::DrawingArea {
         cr.set_source_rgb(0.30, 0.32, 0.42);
         cr.arc(cx, cy, r, -std::f64::consts::FRAC_PI_2, std::f64::consts::FRAC_PI_2);
         let _ = cr.fill();
-        cr.set_source_rgb(0.78, 0.82, 0.96);
+        glyph_source(cr, a, 1.0);
         cr.set_line_width(1.3);
         cr.arc(cx, cy, r, 0.0, std::f64::consts::TAU);
         let _ = cr.stroke();
@@ -480,7 +555,7 @@ fn select_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         // Classic cursor arrow, recentered from its own bounding box.
         let pts: [(f64, f64); 7] = [
             (0.30, 0.06),
@@ -496,7 +571,7 @@ fn select_glyph() -> gtk::DrawingArea {
         let dx = 0.5 - (minx + maxx) / 2.0;
         let dy = 0.5 - (miny + maxy) / 2.0;
         let s = w.min(h) as f64;
-        cr.set_source_rgb(0.78, 0.82, 0.96);
+        glyph_source(cr, a, 1.0);
         cr.move_to((pts[0].0 + dx) * s, (pts[0].1 + dy) * s);
         for p in &pts[1..] {
             cr.line_to((p.0 + dx) * s, (p.1 + dy) * s);
@@ -513,10 +588,10 @@ fn lasso_glyph() -> gtk::DrawingArea {
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(|_, cr, w, h| {
+    area.set_draw_func(|a, cr, w, h| {
         let w = w as f64;
         let h = h as f64;
-        cr.set_source_rgb(0.78, 0.82, 0.96);
+        glyph_source(cr, a, 1.0);
         cr.set_line_width(1.8);
         // Closed dashed loop, centered.
         cr.set_dash(&[3.0, 2.4], 0.0);
@@ -549,10 +624,10 @@ fn lucide_glyph_stroke(stroke: f64, draw: impl Fn(&gtk::cairo::Context) + 'stati
     area.set_content_height(22);
     area.set_halign(gtk::Align::Center);
     area.set_valign(gtk::Align::Center);
-    area.set_draw_func(move |_, cr, w, h| {
+    area.set_draw_func(move |a, cr, w, h| {
         let k = (w.min(h) as f64) / 24.0;
         cr.scale(k, k);
-        cr.set_source_rgb(0.78, 0.82, 0.96);
+        glyph_source(cr, a, 1.0);
         cr.set_line_width(stroke);
         cr.set_line_cap(gtk::cairo::LineCap::Round);
         cr.set_line_join(gtk::cairo::LineJoin::Round);
@@ -645,10 +720,17 @@ fn color_swatch(color: gdk::RGBA, size: i32) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::new();
     area.set_content_width(size);
     area.set_content_height(size);
+    // SwatchStrip chip (spec forms.md): the colour at radius_small with a
+    // 1px track rim; the chosen / hover ring is the button's border (CSS).
     area.set_draw_func(move |_, cr, w, h| {
+        let r = radius_small();
+        rounded_rect(cr, 0.5, 0.5, w as f64 - 1.0, h as f64 - 1.0, r);
         set_source(cr, color, color.alpha() as f64);
-        rounded_rect(cr, 0.5, 0.5, w as f64 - 1.0, h as f64 - 1.0, 4.0);
-        let _ = cr.fill();
+        let _ = cr.fill_preserve();
+        let t = track();
+        set_source(cr, t, t.alpha() as f64);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
     });
     area
 }
@@ -821,7 +903,6 @@ impl Toolbar {
             });
         }
         tb.widget.append(&select_btn);
-        tb.widget.append(&text_btn);
         tb.widget.append(&pan_btn);
         tb.widget.append(&lasso_btn);
         tb.widget.append(&space_btn);
@@ -873,6 +954,8 @@ impl Toolbar {
         tb.widget.append(&copy_btn);
         tb.widget.append(&paste_btn);
         tb.widget.append(&image_btn);
+        // Text sits last in the group, next to the eraser and pens.
+        tb.widget.append(&text_btn);
         tb.widget.append(&vsep());
 
         // Gallery: eraser chip first, then pens — in a strip that gives up
@@ -907,7 +990,7 @@ impl Toolbar {
         add_pen.add_css_class("flat");
         add_pen.set_icon_name("list-add-symbolic");
         add_pen.set_tooltip_text(Some("Add pen"));
-        let pop = gtk::Popover::new();
+        let pop = gtk::Popover::builder().has_arrow(false).build();
         let vb = gtk::Box::new(gtk::Orientation::Vertical, 2);
         vb.set_margin_top(4);
         vb.set_margin_bottom(4);
@@ -994,7 +1077,7 @@ impl Toolbar {
     fn open_text_flyout(&self, anchor: gtk::Widget) {
         use crate::text::{Fmt, ListKind};
         let canvas = self.inner.canvas.clone();
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         popover.set_parent(&anchor);
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
         vbox.set_margin_top(10);
@@ -1108,10 +1191,10 @@ impl Toolbar {
 
         // Colors (same grid as the pens). "Theme ink" clears the override.
         vbox.append(&section_label("Color"));
-        let grid_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let grid_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let swatches: Swatches = Rc::default();
         for row in color_rows() {
-            let r = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let r = gtk::Box::new(gtk::Orientation::Horizontal, 2);
             for (name, color) in row {
                 let b = gtk::Button::new();
                 b.add_css_class("flat");
@@ -1192,7 +1275,7 @@ impl Toolbar {
 
     /// Format Background flyout: rule-line and grid styles plus a margin toggle.
     fn build_background_popover(&self) -> gtk::Popover {
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
         vbox.set_margin_top(8);
         vbox.set_margin_bottom(8);
@@ -1517,7 +1600,7 @@ impl Toolbar {
         let Some(cfg0) = self.inner.pens.borrow().get(idx).copied() else { return };
         let cfg = Rc::new(RefCell::new(cfg0));
 
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         popover.set_parent(&anchor);
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
         vbox.set_margin_top(10);
@@ -1533,15 +1616,37 @@ impl Toolbar {
             let cfg = cfg.clone();
             let canvas = self.inner.canvas.clone();
             preview.set_draw_func(move |_, cr, w, h| {
+                // The stroke on the flyout itself, outlined: a 1px rim in the
+                // control border colour traced around the line, so dark
+                // inks show on a dark theme (no box around the preview).
                 let c = *cfg.borrow();
                 let rgba = rgba_of(&canvas, c.color);
+                let lw = c.width.min(h as f64 * 0.8);
+                let (w, h) = (w as f64, h as f64);
+                let path = |cr: &gtk::cairo::Context| {
+                    cr.new_path();
+                    cr.move_to(10.0, h * 0.62);
+                    cr.curve_to(w * 0.35, h * 0.15, w * 0.6, h * 0.95, w - 10.0, h * 0.42);
+                };
+                cr.set_line_cap(gtk::cairo::LineCap::Round);
+                let rim = omarchy_gtk::Theme::default()
+                    .paint_color("controls.normal.border.color")
+                    .unwrap_or_else(|| track());
+                path(cr);
+                set_source(cr, rim, rim.alpha() as f64);
+                cr.set_line_width(lw + 2.0);
+                let _ = cr.stroke();
+                // Clear the rim's inside so a translucent highlighter shows
+                // its own colour, not the rim through it.
+                path(cr);
+                cr.set_operator(gtk::cairo::Operator::Clear);
+                cr.set_line_width(lw);
+                let _ = cr.stroke();
+                cr.set_operator(gtk::cairo::Operator::Over);
+                path(cr);
                 let alpha = if matches!(c.tool, Tool::Highlighter) { 0.55 } else { 1.0 };
                 set_source(cr, rgba, alpha);
-                cr.set_line_width(c.width.min(h as f64 * 0.8));
-                cr.set_line_cap(gtk::cairo::LineCap::Round);
-                let (w, h) = (w as f64, h as f64);
-                cr.move_to(10.0, h * 0.62);
-                cr.curve_to(w * 0.35, h * 0.15, w * 0.6, h * 0.95, w - 10.0, h * 0.42);
+                cr.set_line_width(lw);
                 let _ = cr.stroke();
             });
         }
@@ -1559,28 +1664,16 @@ impl Toolbar {
         let minus = small_label_button("−");
         trow.append(&minus);
         for w in widths {
-            let dot = gtk::Button::new();
-            dot.add_css_class("flat");
-            let d = (5.0_f64 + w * 1.4).min(24.0) as i32;
+            let d = (5.0_f64 + w * 1.4).min(20.0);
             let dot_area = gtk::DrawingArea::new();
-            dot_area.set_content_width(24);
-            dot_area.set_content_height(24);
+            dot_area.set_content_width(28);
+            dot_area.set_content_height(28);
             let cfg_for_draw = cfg.clone();
-            let canvas_for_draw = self.inner.canvas.clone();
-            dot_area.set_draw_func(move |_, cr, aw, ah| {
-                let c = *cfg_for_draw.borrow();
-                let rgba = rgba_of(&canvas_for_draw, c.color);
-                set_source(cr, rgba, 1.0);
-                cr.arc(aw as f64 / 2.0, ah as f64 / 2.0, d as f64 / 2.0, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
-                if (c.width - w).abs() < 0.01 {
-                    cr.set_source_rgb(0.48, 0.64, 0.97);
-                    cr.set_line_width(1.5);
-                    cr.arc(aw as f64 / 2.0, ah as f64 / 2.0, (aw as f64 / 2.0) - 1.5, 0.0, std::f64::consts::TAU);
-                    let _ = cr.stroke();
-                }
+            dot_area.set_draw_func(move |a, cr, _, _| {
+                let chosen = (cfg_for_draw.borrow().width - w).abs() < 0.01;
+                draw_thickness_dot(cr, a, d, chosen);
             });
-            dot.set_child(Some(&dot_area));
+            let dot = thickness_button(&dot_area);
             let t = self.clone();
             let cfg2 = cfg.clone();
             let preview2 = preview.clone();
@@ -1627,7 +1720,7 @@ impl Toolbar {
         let recent = self.inner.recent.borrow().clone();
         if !recent.is_empty() {
             vbox.append(&section_label("Recent Colors"));
-            let rrow = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let rrow = gtk::Box::new(gtk::Orientation::Horizontal, 2);
             for color in recent.into_iter().take(7) {
                 rrow.append(&self.color_button(color, idx, &cfg, &preview, &trow, &swatches));
             }
@@ -1636,9 +1729,9 @@ impl Toolbar {
 
         // Colors grid.
         vbox.append(&section_label("Colors"));
-        let grid_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let grid_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
         for row in color_rows() {
-            let r = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let r = gtk::Box::new(gtk::Orientation::Horizontal, 2);
             for (name, color) in row {
                 let b = self.color_button(color, idx, &cfg, &preview, &trow, &swatches);
                 b.set_tooltip_text(Some(name));
@@ -1683,7 +1776,7 @@ impl Toolbar {
     /// Shapes flyout: kind picker, thickness dots and the color grid, all
     /// bound to the shape tool's own persistent style.
     fn build_shapes_popover(&self) -> gtk::Popover {
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 8);
         vbox.set_margin_top(10);
         vbox.set_margin_bottom(10);
@@ -1719,27 +1812,16 @@ impl Toolbar {
         vbox.append(&section_label("Thickness"));
         let trow = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         for w in [1.5_f64, 2.5, 3.5, 6.0, 10.0] {
-            let dot = gtk::Button::new();
-            dot.add_css_class("flat");
             let area = gtk::DrawingArea::new();
-            area.set_content_width(24);
-            area.set_content_height(24);
+            area.set_content_width(28);
+            area.set_content_height(28);
             let t = self.clone();
-            area.set_draw_func(move |_, cr, aw, ah| {
-                let rgba = rgba_of(&t.inner.canvas, *t.inner.shape_color.borrow());
-                set_source(cr, rgba, 1.0);
-                let d = (5.0_f64 + w * 1.4).min(22.0);
-                cr.arc(aw as f64 / 2.0, ah as f64 / 2.0, d / 2.0, 0.0, std::f64::consts::TAU);
-                let _ = cr.fill();
-                if (t.inner.shape_width.get() - w).abs() < 0.01 {
-                    cr.set_source_rgb(0.48, 0.64, 0.97);
-                    cr.set_line_width(1.5);
-                    cr.arc(aw as f64 / 2.0, ah as f64 / 2.0, (aw as f64 / 2.0) - 1.5, 0.0, std::f64::consts::TAU);
-                    let _ = cr.stroke();
-                }
+            area.set_draw_func(move |a, cr, _, _| {
+                let d = (5.0_f64 + w * 1.4).min(20.0);
+                draw_thickness_dot(cr, a, d, (t.inner.shape_width.get() - w).abs() < 0.01);
             });
             areas.borrow_mut().push(area.clone());
-            dot.set_child(Some(&area));
+            let dot = thickness_button(&area);
             let t = self.clone();
             let areas2 = areas.clone();
             dot.connect_clicked(move |_| {
@@ -1754,10 +1836,10 @@ impl Toolbar {
         vbox.append(&trow);
 
         vbox.append(&section_label("Colors"));
-        let grid_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let grid_box = gtk::Box::new(gtk::Orientation::Vertical, 2);
         let swatches: Swatches = Rc::default();
         for row in color_rows() {
-            let r = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+            let r = gtk::Box::new(gtk::Orientation::Horizontal, 2);
             for (name, color) in row {
                 let b = gtk::Button::new();
                 b.add_css_class("flat");
@@ -1839,7 +1921,7 @@ impl Toolbar {
                 }
             }
             if t.inner.mode.get() == Mode::Shape(kind) {
-                cr.set_source_rgb(0.48, 0.64, 0.97);
+                set_source(cr, theme_color("palette.accent"), 1.0);
                 cr.set_line_width(1.2);
                 rounded_rect(cr, 1.0, 1.0, w - 2.0, h - 2.0, 5.0);
                 let _ = cr.stroke();
@@ -1912,7 +1994,7 @@ impl Toolbar {
     // -- eraser flyout --
 
     fn open_eraser_flyout(&self, anchor: gtk::Widget) {
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         popover.set_parent(&anchor);
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
         vbox.set_margin_top(8);

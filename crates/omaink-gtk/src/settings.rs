@@ -15,9 +15,11 @@ use libadwaita::prelude::*;
 use omaink_core::BackgroundKind;
 use omaink_store::{self as store, OnLaunch, PageColor, PressureCurve, Settings, SideButton, Smoothing};
 
-/// The app name as Pango markup. In the UI font (Adwaita Sans, an Inter
-/// derivative) a capital I is a bare bar that reads as a lowercase l
-/// ("Omalnk"); Inter's `cv08` gives the I serifs.
+/// The app name as Pango markup. In Inter-derived fonts (Adwaita Sans) a
+/// capital I is a bare bar that reads as a lowercase l ("Omalnk"); Inter's
+/// `cv08` gives the I serifs. The chrome now uses omarchy-ui's `monospace`
+/// font, where the I already has serifs and the feature is ignored; it stays
+/// for a fallback to a sans font.
 pub const NAME_MARKUP: &str = "Oma<span font_features=\"cv08\">I</span>nk";
 
 /// Show a message dialog over `parent`.
@@ -147,7 +149,6 @@ pub fn present_settings(
                 confirm.set_body_use_markup(true);
                 confirm.add_response("cancel", "Cancel");
                 confirm.add_response("switch", "Switch folder");
-                confirm.set_response_appearance("switch", adw::ResponseAppearance::Suggested);
                 confirm.set_default_response(Some("switch"));
                 confirm.set_close_response("cancel");
                 let dialog2 = dialog.clone();
@@ -360,7 +361,6 @@ pub fn present_welcome(app: &adw::Application, on_done: Rc<dyn Fn(PathBuf)>) {
         });
     }
     dialog.add_response("use", "Use this folder");
-    dialog.set_response_appearance("use", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("use"));
     dialog.set_close_response("use");
     let hold = std::cell::RefCell::new(Some(hold));

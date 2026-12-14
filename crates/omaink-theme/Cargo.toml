@@ -1,6 +1,6 @@
 [package]
 name = "omaink-theme"
-description = "Omarchy theme parsing: colors.toml -> palette -> GTK CSS (pure, no file watching)"
+description = "Omarchy theme parsing: colors.toml -> canvas palette (pure, no file watching)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

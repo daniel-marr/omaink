@@ -28,7 +28,7 @@ enum RowRef {
 #[derive(Clone)]
 pub struct Sidebar {
     pub widget: gtk::Box,
-    /// NOTES header; the app size-groups it with the draw toolbar so the
+    /// Notes header; the app size-groups it with the draw toolbar so the
     /// search box starts level with the top of the page.
     pub header: gtk::Box,
     inner: Rc<Inner>,
@@ -69,7 +69,7 @@ impl Sidebar {
         header.set_valign(gtk::Align::Fill);
         header.set_margin_start(14);
         header.set_margin_end(10);
-        let title = gtk::Label::new(Some("NOTES"));
+        let title = gtk::Label::new(Some("Notes"));
         title.add_css_class("heading");
         title.set_hexpand(true);
         title.set_xalign(0.0);
@@ -86,6 +86,14 @@ impl Sidebar {
         let search = gtk::SearchEntry::new();
         search.set_placeholder_text(Some("Search notes"));
         search.add_css_class("sidebar-search");
+        // No magnifying glass: the kit's text field is the placeholder alone.
+        let mut child = search.first_child();
+        while let Some(c) = child {
+            if c.downcast_ref::<gtk::Image>().and_then(|i| i.icon_name()).as_deref() == Some("system-search-symbolic") {
+                c.set_visible(false);
+            }
+            child = c.next_sibling();
+        }
         search.set_margin_start(10);
         search.set_margin_end(10);
         search.set_margin_bottom(4);
@@ -677,7 +685,7 @@ impl Sidebar {
             .build();
         btn.add_css_class("flat");
         btn.add_css_class("row-menu");
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
         vbox.set_margin_top(4);
         vbox.set_margin_bottom(4);
@@ -763,7 +771,7 @@ impl Sidebar {
     fn build_switcher_popover(&self, button: &gtk::MenuButton) {
         let sb = self.clone();
         button.set_create_popup_func(move |button| {
-            let popover = gtk::Popover::new();
+            let popover = gtk::Popover::builder().has_arrow(false).build();
             let vbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
             vbox.set_margin_top(6);
             vbox.set_margin_bottom(6);
@@ -791,7 +799,8 @@ impl Sidebar {
                     .tooltip_text("Notebook actions")
                     .build();
                 kebab.add_css_class("flat");
-                let kpop = gtk::Popover::new();
+                kebab.add_css_class("row-menu");
+                let kpop = gtk::Popover::builder().has_arrow(false).build();
                 let kv = gtk::Box::new(gtk::Orientation::Vertical, 2);
                 kv.set_margin_top(4);
                 kv.set_margin_bottom(4);
@@ -854,7 +863,7 @@ impl Sidebar {
     }
 
     fn build_help_popover(&self, button: &gtk::Button) {
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         popover.set_parent(button);
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 4);
         vbox.set_margin_top(10);
@@ -916,7 +925,6 @@ impl Sidebar {
         dialog.set_extra_child(Some(&entry));
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("create", "Create");
-        dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("create"));
         dialog.set_close_response("cancel");
         let sb = self.clone();
@@ -947,7 +955,6 @@ impl Sidebar {
         dialog.set_extra_child(Some(&entry));
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("ok", verb);
-        dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("ok"));
         dialog.set_close_response("cancel");
         let e = entry.clone();
@@ -1149,7 +1156,6 @@ impl Sidebar {
         dialog.set_extra_child(Some(&entry));
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("rename", "Rename");
-        dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("rename"));
         dialog.set_close_response("cancel");
         let sb = self.clone();

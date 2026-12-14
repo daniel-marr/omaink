@@ -23,9 +23,11 @@ pub fn run() -> glib::ExitCode {
     }
     let app = builder.build();
     app.connect_activate(|app| {
+        // omarchy-ui: Omarchy's look on every GTK/libadwaita widget, following
+        // the desktop theme, fonts and Hyprland rounding live. Idempotent.
+        omarchy_gtk::init();
         // First launch: ask where notebooks live before building the window.
         if !omaink_store::Settings::exists(&omaink_store::config_dir()) {
-            crate::theme::preload();
             let app2 = app.clone();
             crate::settings::present_welcome(app, std::rc::Rc::new(move |_| build_window(&app2)));
         } else {
@@ -120,7 +122,6 @@ fn build_window(app: &adw::Application) {
     }
 
     let toolbar_end = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-    toolbar_end.set_margin_end(4);
     let zoom_group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     zoom_group.append(&zoom_out_btn);
     zoom_group.append(&zoom_btn);
@@ -140,7 +141,7 @@ fn build_window(app: &adw::Application) {
     let content_view = adw::ToolbarView::new();
     content_view.set_top_bar_style(adw::ToolbarStyle::Flat);
     content_view.add_top_bar(&toolbar);
-    // The sidebar's NOTES header is exactly as tall as the draw toolbar, so
+    // The sidebar's Notes header is exactly as tall as the draw toolbar, so
     // the search box below it starts level with the top of the page.
     let top_rows = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     top_rows.add_widget(&toolbar);

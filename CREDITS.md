@@ -21,6 +21,12 @@ Application licence: **GPL-3.0-or-later** (see [LICENSE](LICENSE)).
 
 ## Code and algorithms
 
+- The Omarchy look comes from [omarchy-ui](https://github.com/omacom/omarchy-ui)
+  (MIT, Copyright (c) David Heinemeier Hansson): its GTK 4 binding
+  (libomarchy-gtk-1) and theme resolver are vendored in `vendor/omarchy-ui`
+  (licence in `vendor/omarchy-ui/LICENSE`, exact commit and changes in
+  `vendor/omarchy-ui/VENDORED.md`) and statically compiled into the binary.
+
 - Stroke outlines for highlighters use the **perfect-freehand** algorithm by
   Steve Ruiz (MIT) via the Rust port [`freedraw`](https://crates.io/crates/freedraw)
   (MIT). Pen and pencil strokes use OmaInk's own renderer.

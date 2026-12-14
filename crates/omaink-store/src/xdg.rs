@@ -134,9 +134,9 @@ pub fn save_last_note(state_dir: &Path, note: &Path) {
 #[serde(rename_all = "lowercase")]
 pub enum PageColor {
     /// Dark page on dark themes, white page on light themes.
-    #[default]
     Theme,
-    /// Always a white page.
+    /// Always a white page (the default).
+    #[default]
     Light,
     /// Always a dark page.
     Dark,

@@ -23,9 +23,11 @@ pub fn run() -> glib::ExitCode {
     }
     let app = builder.build();
     app.connect_activate(|app| {
+        // omarchy-ui: Omarchy's look on every GTK/libadwaita widget, following
+        // the desktop theme, fonts and Hyprland rounding live. Idempotent.
+        omarchy_gtk::init();
         // First launch: ask where notebooks live before building the window.
         if !omaink_store::Settings::exists(&omaink_store::config_dir()) {
-            crate::theme::preload();
             let app2 = app.clone();
             crate::settings::present_welcome(app, std::rc::Rc::new(move |_| build_window(&app2)));
         } else {
@@ -120,7 +122,6 @@ fn build_window(app: &adw::Application) {
     }
 
     let toolbar_end = gtk::Box::new(gtk::Orientation::Horizontal, 2);
-    toolbar_end.set_margin_end(4);
     let zoom_group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     zoom_group.append(&zoom_out_btn);
     zoom_group.append(&zoom_btn);
@@ -140,7 +141,7 @@ fn build_window(app: &adw::Application) {
     let content_view = adw::ToolbarView::new();
     content_view.set_top_bar_style(adw::ToolbarStyle::Flat);
     content_view.add_top_bar(&toolbar);
-    // The sidebar's NOTES header is exactly as tall as the draw toolbar, so
+    // The sidebar's Notes header is exactly as tall as the draw toolbar, so
     // the search box below it starts level with the top of the page.
     let top_rows = gtk::SizeGroup::new(gtk::SizeGroupMode::Vertical);
     top_rows.add_widget(&toolbar);
@@ -243,17 +244,32 @@ fn build_window(app: &adw::Application) {
     }
 
     install_shortcuts(&window, &canvas, &split, toggle_fullscreen);
-    // Ctrl+F → sidebar title search (reveals the sidebar if hidden).
+    // Ctrl+F or / → sidebar title search (reveals the sidebar if hidden).
     {
         let find = gtk::EventControllerKey::new();
         find.set_propagation_phase(gtk::PropagationPhase::Capture);
         let sb = sidebar.clone();
         let split = split.clone();
+        let win = window.downgrade();
         find.connect_key_pressed(move |_, key, _, m| {
             if matches!(key, gdk::Key::f | gdk::Key::F) && m.contains(gdk::ModifierType::CONTROL_MASK) {
                 split.set_show_sidebar(true);
                 sb.focus_search();
                 return glib::Propagation::Stop;
+            }
+            // "/" jumps to the search too, unless the key is text being typed
+            // (a text box, the search field itself, a dialog entry).
+            let plain = !m.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK);
+            if key == gdk::Key::slash && plain {
+                let typing = win
+                    .upgrade()
+                    .and_then(|w| gtk::prelude::GtkWindowExt::focus(&w))
+                    .is_some_and(|f| f.is::<gtk::TextView>() || f.is::<gtk::Text>() || f.is::<gtk::Editable>());
+                if !typing {
+                    split.set_show_sidebar(true);
+                    sb.focus_search();
+                    return glib::Propagation::Stop;
+                }
             }
             glib::Propagation::Proceed
         });

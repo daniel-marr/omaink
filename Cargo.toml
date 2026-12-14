@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor/omarchy-ui"]
 members = [
     "crates/omaink-core",
     "crates/omaink-ink",
@@ -9,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 edition = "2021"
 authors = ["Daniel Marr (think3.co)"]
 license = "GPL-3.0-or-later"
@@ -21,6 +22,7 @@ omaink-core = { path = "crates/omaink-core" }
 omaink-ink = { path = "crates/omaink-ink" }
 omaink-store = { path = "crates/omaink-store" }
 omaink-theme = { path = "crates/omaink-theme" }
+omarchy-gtk = { path = "vendor/omarchy-ui/gtk/rust/omarchy-gtk" }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

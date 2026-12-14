@@ -18,6 +18,7 @@ omaink-store.workspace = true
 omaink-theme.workspace = true
 gtk4.workspace = true
 libadwaita.workspace = true
+omarchy-gtk.workspace = true
 tracing.workspace = true
 kurbo.workspace = true
 uuid.workspace = true

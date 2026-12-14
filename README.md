@@ -10,7 +10,7 @@ OmaInk is an independent community project, not affiliated with or endorsed by O
 
 > **Alpha.** OmaInk is early software for testing and feedback. Expect rough edges and changes; keep backups of notes you care about. Please report problems via [GitHub Issues](../../issues).
 
-Status: alpha (0.1.0-alpha.1). Daily-driven on one machine; not yet tested elsewhere.
+Status: alpha (0.1.0-alpha.2). Daily-driven on one machine; not yet tested elsewhere.
 Intended Omarchy target: 4 / Hyprland (Wayland).
 Tested Omarchy versions: 4.0.4 only, on a single development machine with an XP-Pen Artist 15.6 Pro (see [VERIFICATION.md](VERIFICATION.md)).
 
@@ -20,9 +20,41 @@ Tested Omarchy versions: 4.0.4 only, on a single development machine with an XP-
 - **Page**: a OneNote-style page that grows as you add content (no scrollbars), ruled/grid backgrounds with a margin line, invert/page colour, zoom, and an **Insert space** tool.
 - **Objects**: select, lasso, move, resize, copy/cut/paste; shapes (line, arrow, rectangle, ellipse); images (insert or paste, pin to background); text boxes with bold/italic/underline/highlight, colours, sizes and bullet/numbered/checklists.
 - **Organisation**: notebooks → folders → notes in an Obsidian-style sidebar, title search (Ctrl+F), multi-select (Ctrl/Shift+click) to move or delete notes.
-- **Omarchy**: follows the active Omarchy theme live, including when you switch themes.
+- **Omarchy**: looks like Omarchy's own apps (built on [omarchy-ui](https://github.com/omacom/omarchy-ui)): the theme's colours, the `monospace` font, Hyprland's corner rounding, foreground "glass" controls. All of it follows the desktop live: theme switches (with a short colour fade), `omarchy font set`, text size and rounding changes.
 - **Settings**: notebooks folder, pen & ink (pressure response, smoothing, side button, mouse/touch drawing), new page defaults, page colour, what opens on launch.
 - **Storage**: one plain file per note in a folder you choose (default `~/Documents/OmaInk`), safe to sync with Dropbox, Google Drive or Syncthing; autosave and crash-safe writes.
+
+## Install
+
+One command, per user, no root for OmaInk itself (Omarchy or any Arch-based Wayland desktop, x86_64):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/daniel-marr/omaink/main/install.sh | bash
+```
+
+[`install.sh`](install.sh) installs any missing system libraries (`gtk4`, `libadwaita`, `json-glib`) with pacman, downloads the latest release binary from [Releases](../../releases), checks its SHA-256, and runs `omaink --install`. To pin a version: `OMAINK_VERSION=v0.1.0-alpha.2 bash install.sh`. Prefer not to pipe into bash? Download `omaink-x86_64-linux` from Releases yourself, then:
+
+```sh
+chmod +x omaink-x86_64-linux && ./omaink-x86_64-linux --install
+```
+
+OmaInk is a single binary: the desktop entry, the launcher icons and the [omarchy-ui](https://github.com/omacom/omarchy-ui) kit are compiled in. `omaink --install` puts:
+
+- the binary at `~/.local/bin/omaink`
+- the launcher entry at `~/.local/share/applications/co.think3.OmaInk.desktop`
+- the launcher icon. On Omarchy it follows the theme like Omarchy's own apps: templates go to `~/.config/omarchy/icons/{papercraft,arcade}/co.think3.OmaInk.svg.tpl` and `omarchy-theme-set-icons` redraws them on every theme switch. Elsewhere a fixed icon goes to `~/.local/share/icons/hicolor/scalable/apps/`.
+
+**Update:** run the install command again. **Uninstall:** `omaink --uninstall` removes exactly those files.
+
+The app itself writes only to XDG app directories (`~/.config/omaink`, `~/.local/state/omaink`, `~/.cache/omaink`) and the notebooks folder you choose (default `~/Documents/OmaInk`). Uninstalling never touches those; notebooks are plain files you own.
+
+### From source
+
+`packaging/install-local.sh` builds this checkout (requirements under [Build and run](#build-and-run)) and installs it the same way; `packaging/install-local.sh --uninstall` removes it.
+
+### Releasing
+
+Bump `version` in `Cargo.toml`, give the CHANGELOG section that version, then push a matching tag (`git tag v0.1.0-alpha.2 && git push origin v0.1.0-alpha.2`). The [Release workflow](.github/workflows/release.yml) tests, builds the binary in an Arch container and publishes it with its checksum.
 
 ## Known limitations
 
@@ -33,7 +65,7 @@ Tested Omarchy versions: 4.0.4 only, on a single development machine with an XP-
 
 ## Build and run
 
-Requires Rust 1.92+, GTK 4.18+ and libadwaita 1.6+ (on Omarchy/Arch: `sudo pacman -S --needed rust gtk4 libadwaita`).
+Requires Rust 1.92+, a C compiler, GTK 4.18+, libadwaita 1.6+ and json-glib (on Omarchy/Arch: `sudo pacman -S --needed rust base-devel gtk4 libadwaita json-glib`). The [omarchy-ui](https://github.com/omacom/omarchy-ui) kit that gives OmaInk its Omarchy look is vendored in `vendor/omarchy-ui` and compiled into the binary, so nothing else needs installing.
 
 ```sh
 git clone https://github.com/daniel-marr/omaink.git
@@ -42,26 +74,14 @@ cargo test --workspace
 cargo run -p omaink-gtk --release
 ```
 
-## Install and rollback
-
-No system package exists yet. For a per-user install (no root) that adds OmaInk to the app launcher:
-
-```sh
-packaging/install-local.sh              # release build → ~/.local/bin/omaink + launcher + icon
-packaging/install-local.sh --uninstall  # remove exactly those three files
-```
-
-It installs `~/.local/bin/omaink`, `~/.local/share/applications/co.think3.OmaInk.desktop` and `~/.local/share/icons/hicolor/scalable/apps/co.think3.OmaInk.svg`, then refreshes the desktop and icon caches. `~/.local/bin` must be on the session PATH (it is on Omarchy).
-
-The app itself writes only to XDG app directories (`~/.config/omaink`, `~/.local/state/omaink`, `~/.cache/omaink`) and the chosen notebooks folder (default `~/Documents/OmaInk`). Uninstalling never touches those; remove them by hand to fully revert. Notebooks are plain files you own. A system package (PKGBUILD) is a later milestone.
-
 ## Layout
 
 - `crates/omaink-core` — domain model, commands, undo (UI-free, IO-free)
 - `crates/omaink-ink` — stroke engine: samples, smoothing, outlines, hit-testing
 - `crates/omaink-store` — on-disk format, atomic writes, notebook scanning
-- `crates/omaink-theme` — Omarchy `colors.toml` → palette → GTK CSS (pure)
+- `crates/omaink-theme` — Omarchy `colors.toml` → canvas palette (pure)
 - `crates/omaink-gtk` — GTK4/libadwaita shell, binary `omaink`
+- `vendor/omarchy-ui` — the omarchy-ui GTK kit and theme resolver (MIT), compiled in; see its `VENDORED.md`
 - `packaging/` — desktop entry, icon (`co.think3.OmaInk`), logo source, screenshots and `install-local.sh`
 
 ## Screenshot

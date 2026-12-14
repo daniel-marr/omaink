@@ -134,6 +134,15 @@ struct ResizeDrag {
     factor: f64,
 }
 
+/// Dragging a text box's left or right edge: changes its wrap width only
+/// (the text reflows; its size stays).
+#[derive(Clone)]
+struct WidthDrag {
+    orig: TextBox,
+    left: bool,
+    start_x: f64,
+}
+
 struct LiveStroke {
     tool: Tool,
     color: SemanticColor,
@@ -211,6 +220,9 @@ pub struct State {
     /// (None = not editing).
     on_text_state: Option<Box<dyn Fn(Option<textmod::StyleState>)>>,
     sel_resize: Option<ResizeDrag>,
+    width_drag: Option<WidthDrag>,
+    /// The pointer shows the ew-resize cursor over a text box edge.
+    edge_cursor: bool,
     /// Select tool rubber-band rectangle: (start, current) in world units.
     marquee: Option<(kurbo::Point, kurbo::Point)>,
     /// Image assets: directory beside the open note + decoded texture cache.
@@ -233,6 +245,10 @@ pub struct State {
     /// Shape tool state.
     shape_kind: omaink_ink::ShapeKind,
     shape_drag: Option<(kurbo::Point, kurbo::Point)>,
+    /// Text tool press on empty page: (start, current) in world units. On
+    /// release a new box opens, as wide as the drag (or the default width
+    /// for a plain click).
+    text_drag: Option<(kurbo::Point, kurbo::Point)>,
     /// Shift held: constrain shapes (square/circle, 45-degree lines).
     shift_down: bool,
     /// Pen & ink settings (Settings window), applied live.
@@ -298,6 +314,8 @@ impl Default for State {
             text_list_default: None,
             on_text_state: None,
             sel_resize: None,
+            width_drag: None,
+            edge_cursor: false,
             marquee: None,
             asset_dir: None,
             textures: HashMap::new(),
@@ -311,6 +329,7 @@ impl Default for State {
             sel_offset: kurbo::Vec2::ZERO,
             shape_kind: omaink_ink::ShapeKind::Line,
             shape_drag: None,
+            text_drag: None,
             shift_down: false,
             ink: omaink_store::InkSettings::default(),
             mouse_pan_anchor: None,
@@ -355,6 +374,9 @@ mod imp {
             self.parent_constructed();
             let obj = self.obj();
             obj.set_focusable(true);
+            // Note text keeps the system UI font, not omarchy-ui's monospace
+            // chrome font (theme.rs, `.oma-page`).
+            obj.add_css_class("oma-page");
             obj.set_hexpand(true);
             obj.set_vexpand(true);
             // Content scrolled past the edges (images, ink, text) must never
@@ -468,6 +490,9 @@ const MARGIN_X: f64 = 90.0;
 /// below it), and sideways scrolling only opens once content passes the
 /// right edge, leaving the same room on the right as the margin line
 /// leaves on the left.
+/// A Text tool drag shorter than this (screen px) is a plain click.
+const MIN_TEXT_DRAG_PX: f64 = 12.0;
+
 fn page_scroll_limits(content: Option<kurbo::Rect>, view: kurbo::Size) -> (f64, f64) {
     const SPACE_BELOW: f64 = 0.5;
     const PAD_RIGHT: f64 = MARGIN_X;
@@ -591,6 +616,8 @@ impl CanvasView {
         st.sel_drag = None;
         st.sel_offset = kurbo::Vec2::ZERO;
         st.shape_drag = None;
+        st.text_drag = None;
+        st.width_drag = None;
         st.panning = None;
         // A fresh note opens at its top-left home at 100%.
         st.offset = kurbo::Vec2::ZERO;
@@ -761,7 +788,7 @@ impl CanvasView {
         keys.connect_key_pressed(move |_, key, _, _| {
             if key == gdk::Key::Escape {
                 if let Some(v) = weak.upgrade() {
-                    v.commit_text_edit();
+                    v.finish_text_to_pointer();
                     v.grab_focus();
                 }
                 return glib::Propagation::Stop;
@@ -813,7 +840,7 @@ impl CanvasView {
 
     /// Open the editor on `existing` (or a new box at `at`), optionally
     /// placing the cursor at widget point `cursor_at`.
-    fn start_edit(&self, existing: Option<TextBox>, at: kurbo::Point, cursor_at: Option<(f64, f64)>) {
+    fn start_edit(&self, existing: Option<TextBox>, at: kurbo::Point, cursor_at: Option<(f64, f64)>, width: Option<f64>) {
         self.commit_text_edit();
         let Some(ed) = self.editor() else { return };
         let working = {
@@ -825,7 +852,7 @@ impl CanvasView {
                 id: TextId::new(),
                 x: at.x,
                 y: (at.y / row).floor() * row,
-                w: textmod::DEFAULT_WIDTH,
+                w: width.unwrap_or(textmod::DEFAULT_WIDTH),
                 h: fs * 1.2,
                 font_size: fs,
                 color: SemanticColor::Foreground,
@@ -1017,6 +1044,12 @@ impl CanvasView {
             if r.inflate(6.0 / zoom, 6.0 / zoom).contains(wp) {
                 return true;
             }
+            if active == ActiveTool::Text {
+                // Clicking off the box finishes typing; the click itself
+                // does nothing else.
+                self.finish_text_to_pointer();
+                return true;
+            }
             self.commit_text_edit();
         }
         if !matches!(active, ActiveTool::Select | ActiveTool::Text) {
@@ -1033,8 +1066,9 @@ impl CanvasView {
                     .map(|i| st.session.content.texts[i].clone())
             };
             match hit {
-                Some(tb) => self.start_edit(Some(tb), wp, Some((x, y))),
-                None => self.start_edit(None, wp, None),
+                Some(tb) => self.start_edit(Some(tb), wp, Some((x, y)), None),
+                // Empty page: the box opens on release, as wide as the drag.
+                None => self.imp().state.borrow_mut().text_drag = Some((wp, wp)),
             }
             return true;
         }
@@ -1707,14 +1741,36 @@ impl CanvasView {
             images_before: vec![],
             images_after: vec![item],
         });
-        let request = st.on_request_select.take();
         drop(st);
+        self.request_select();
+        self.queue_draw();
+        self.notify_changed();
+    }
+
+    /// Finish typing and return to the pointer, with the box just written
+    /// selected so it can be moved or resized straight away.
+    fn finish_text_to_pointer(&self) {
+        let edited = self.imp().state.borrow().editing.as_ref().map(|e| e.working.id);
+        self.commit_text_edit();
+        self.request_select();
+        let mut st = self.imp().state.borrow_mut();
+        st.selection.clear();
+        st.sel_images.clear();
+        st.sel_texts.clear();
+        if let Some(id) = edited.filter(|id| st.session.content.text_index(*id).is_some()) {
+            st.sel_texts.insert(id);
+        }
+        drop(st);
+        self.queue_draw();
+    }
+
+    /// Ask the toolbar to switch to the Select tool (so its buttons follow).
+    fn request_select(&self) {
+        let request = self.imp().state.borrow_mut().on_request_select.take();
         if let Some(r) = request {
             r();
             self.imp().state.borrow_mut().on_request_select = Some(r);
         }
-        self.queue_draw();
-        self.notify_changed();
     }
 
     /// Topmost image under a world point; pinned images only if asked.
@@ -1776,7 +1832,7 @@ impl CanvasView {
                 None => return,
             }
         };
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         popover.set_parent(self);
         popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
         popover.set_has_arrow(false);
@@ -2177,7 +2233,7 @@ impl CanvasView {
                 hit
             };
             if let Some((tb, wp)) = hit {
-                view.start_edit(Some(tb), wp, Some((x, y)));
+                view.start_edit(Some(tb), wp, Some((x, y)), None);
             }
         });
         self.add_controller(dbl);
@@ -2241,7 +2297,24 @@ impl CanvasView {
         let weak = self.downgrade();
         motion.connect_motion(move |_, x, y| {
             if let Some(view) = weak.upgrade() {
-                view.imp().state.borrow_mut().pointer = (x, y);
+                let cursor = {
+                    let mut st = view.imp().state.borrow_mut();
+                    st.pointer = (x, y);
+                    let (wx, wy) = Self::widget_to_world(&st, x, y);
+                    if matches!(st.active, ActiveTool::Select | ActiveTool::Lasso) {
+                        let over = st.width_drag.is_some()
+                            || Self::width_edge_hit(&st, kurbo::Point::new(wx, wy)).is_some();
+                        let was = std::mem::replace(&mut st.edge_cursor, over);
+                        (over != was).then_some(over)
+                    } else {
+                        // Other tools own the cursor (set on tool change).
+                        st.edge_cursor = false;
+                        None
+                    }
+                };
+                if let Some(over) = cursor {
+                    view.set_cursor_from_name(if over { Some("ew-resize") } else { None });
+                }
             }
         });
         self.add_controller(motion);
@@ -2485,6 +2558,12 @@ impl CanvasView {
                 st.erase_path.clear();
             }
             ActiveTool::Lasso => {
+                if let Some(left) = Self::width_edge_hit(st, wp) {
+                    if let Some(orig) = Self::sole_text(st) {
+                        st.width_drag = Some(WidthDrag { orig, left, start_x: wp.x });
+                        return;
+                    }
+                }
                 if let Some((anchor, start)) = Self::handle_hit(st, wp) {
                     st.sel_resize = Some(ResizeDrag { anchor, start, factor: 1.0 });
                 } else if Self::selection_bounds(st).is_some_and(|b| b.contains(wp)) {
@@ -2503,6 +2582,12 @@ impl CanvasView {
                     if let Some((anchor, start)) = Self::handle_hit(st, wp) {
                         st.sel_resize = Some(ResizeDrag { anchor, start, factor: 1.0 });
                         return;
+                    }
+                    if let Some(left) = Self::width_edge_hit(st, wp) {
+                        if let Some(orig) = Self::sole_text(st) {
+                            st.width_drag = Some(WidthDrag { orig, left, start_x: wp.x });
+                            return;
+                        }
                     }
                     if Self::selection_bounds(st).is_some_and(|b| b.contains(wp)) {
                         st.sel_drag = Some(wp);
@@ -2661,6 +2746,33 @@ impl CanvasView {
             .map(|(c, anchor)| (anchor, c))
     }
 
+    /// The one selected text box, when the selection is exactly that box.
+    fn sole_text(st: &State) -> Option<TextBox> {
+        if st.sel_texts.len() != 1 || !st.selection.is_empty() || !st.sel_images.is_empty() {
+            return None;
+        }
+        let id = *st.sel_texts.iter().next()?;
+        st.session.content.text_index(id).map(|i| st.session.content.texts[i].clone())
+    }
+
+    /// Left/right edge of a lone selected text box under `wp` (between the
+    /// corner handles): `Some(left?)`.
+    fn width_edge_hit(st: &State, wp: kurbo::Point) -> Option<bool> {
+        Self::sole_text(st)?;
+        let b = Self::selection_bounds(st)?;
+        let r = 8.0 / st.zoom;
+        if wp.y < b.y0 + r || wp.y > b.y1 - r {
+            return None;
+        }
+        if (wp.x - b.x0).abs() <= r {
+            Some(true)
+        } else if (wp.x - b.x1).abs() <= r {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     /// Proportional scale of a point about an anchor.
     fn scale_about(p: kurbo::Point, anchor: kurbo::Point, f: f64) -> kurbo::Point {
         anchor + (p - anchor) * f
@@ -2676,6 +2788,8 @@ impl CanvasView {
                 || st.sel_resize.is_some()
                 || st.marquee.is_some()
                 || st.shape_drag.is_some()
+                || st.text_drag.is_some()
+                || st.width_drag.is_some()
                 || st.panning.is_some();
             if !gesture_active {
                 return;
@@ -2806,6 +2920,33 @@ impl CanvasView {
             st.sel_drag = Some(wp);
             return;
         }
+        if let Some(wd) = st.width_drag.clone() {
+            // Live reflow: the box in the page takes the new width now; the
+            // release records it as one undo step.
+            let o = &wd.orig;
+            let min_w = (o.font_size * 2.0).max(24.0);
+            let dx = wp.x - wd.start_x;
+            let (x, w) = if wd.left {
+                let right = o.x + o.w;
+                let x = (o.x + dx).min(right - min_w);
+                (x, right - x)
+            } else {
+                (o.x, (o.w + dx).max(min_w))
+            };
+            if let Some(i) = st.session.content.text_index(o.id) {
+                let t = &mut st.session.content.texts[i];
+                if (t.x - x).abs() > 0.01 || (t.w - w).abs() > 0.01 {
+                    t.x = x;
+                    t.w = w;
+                    st.text_layouts.remove(&o.id);
+                }
+            }
+            return;
+        }
+        if let Some((_, cur)) = st.text_drag.as_mut() {
+            *cur = wp;
+            return;
+        }
         if let Some((start, cur)) = st.shape_drag.as_mut() {
             *cur = if st.shift_down { constrain_shape(st.shape_kind, *start, wp) } else { wp };
             return;
@@ -2893,6 +3034,46 @@ impl CanvasView {
 
     fn commit_live(&self) {
         let mut st = self.imp().state.borrow_mut();
+
+        // Text width drag finished: one undo step from the original box.
+        if let Some(wd) = st.width_drag.take() {
+            let after = st.session.content.text_index(wd.orig.id).map(|i| st.session.content.texts[i].clone());
+            if let Some(mut after) = after {
+                if (after.w - wd.orig.w).abs() >= 0.5 || (after.x - wd.orig.x).abs() >= 0.5 {
+                    let ctx = self.pango_context();
+                    after.h = textmod::layout_text(&ctx, &after, Self::text_cell(&st, after.font_size), &Self::text_resolver(&st)).height;
+                    st.session.dispatch(Command::ReplaceTexts { before: vec![wd.orig], after: vec![after] });
+                    drop(st);
+                    self.queue_draw();
+                    self.notify_changed();
+                    return;
+                }
+                // Too small to count: put the original back exactly.
+                if let Some(i) = st.session.content.text_index(wd.orig.id) {
+                    st.session.content.texts[i] = wd.orig;
+                    st.text_layouts.remove(&after.id);
+                }
+            }
+            drop(st);
+            self.queue_draw();
+            return;
+        }
+
+        // Text tool: open the new box. A drag sets its width (left edge at
+        // the leftmost point); a click keeps the default width.
+        if let Some((start, end)) = st.text_drag.take() {
+            let min_w = (st.text_font_size * 2.0).max(MIN_TEXT_DRAG_PX / st.zoom);
+            let dx = (end.x - start.x).abs();
+            let (at, width) = if dx >= min_w {
+                (kurbo::Point::new(start.x.min(end.x), start.y.min(end.y)), Some(dx))
+            } else {
+                (start, None)
+            };
+            drop(st);
+            self.start_edit(None, at, None, width);
+            self.queue_draw();
+            return;
+        }
 
         if st.space_drag.is_some() {
             let shift = Self::space_shift(&st);
@@ -3395,6 +3576,15 @@ impl CanvasView {
             }
             if !st.text_layouts.contains_key(&tb.id) {
                 let tl = textmod::layout_text(&ctx, tb, Self::text_cell(&st, tb.font_size), &Self::text_resolver(&st));
+                // The stored height is only the last measurement: line
+                // spacing, page rules or the font may have changed since.
+                // Keep the box (selection frame, hit-testing) fitted to the
+                // text it actually lays out to.
+                if (tl.height - tb.h).abs() > 0.5 {
+                    if let Some(t) = st.session.content.texts.iter_mut().find(|t| t.id == tb.id) {
+                        t.h = tl.height;
+                    }
+                }
                 st.text_layouts.insert(tb.id, tl);
             }
             let color = resolve_color_inv(tb.color, Tool::Pen, st.inverted, &st.palette);
@@ -3596,6 +3786,16 @@ impl CanvasView {
                     );
                     snapshot.append_color(&page, &inner);
                 }
+                // A lone text box also gets side handles: drag them to set
+                // the wrap width (the text keeps its size).
+                if Self::sole_text(&st).is_some() && st.sel_drag.is_none() && st.sel_resize.is_none() {
+                    let (hw, hh) = ((4.0 / st.zoom) as f32, (14.0 / st.zoom) as f32);
+                    let cy = ((b.y0 + b.y1) / 2.0) as f32;
+                    for cx in [b.x0 as f32, b.x1 as f32] {
+                        let bar = graphene::Rect::new(cx - hw / 2.0, cy - hh / 2.0, hw, hh);
+                        snapshot.append_color(&st.palette.accent, &bar);
+                    }
+                }
             }
         }
 
@@ -3622,6 +3822,18 @@ impl CanvasView {
             let stroke = gsk::Stroke::new((1.5 / st.zoom) as f32);
             stroke.set_dash(&[(5.0 / st.zoom) as f32, (4.0 / st.zoom) as f32]);
             snapshot.append_stroke(&pb.to_path(), &stroke, &st.palette.accent);
+        }
+
+        // New text box preview while dragging: the frame it will open with.
+        if let Some((start, end)) = st.text_drag {
+            if (end - start).hypot() >= 1.0 {
+                let pb = gsk::PathBuilder::new();
+                let r = kurbo::Rect::from_points(start, end);
+                pb.add_rect(&graphene::Rect::new(r.x0 as f32, r.y0 as f32, r.width() as f32, r.height() as f32));
+                let stroke = gsk::Stroke::new((1.5 / st.zoom) as f32);
+                stroke.set_dash(&[(6.0 / st.zoom) as f32, (4.0 / st.zoom) as f32]);
+                snapshot.append_stroke(&pb.to_path(), &stroke, &st.palette.accent);
+            }
         }
 
         // Shape preview while dragging.

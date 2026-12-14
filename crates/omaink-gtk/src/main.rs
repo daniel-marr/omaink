@@ -3,6 +3,7 @@
 
 mod app;
 mod canvas;
+mod install;
 mod library;
 mod perf;
 mod settings;
@@ -16,5 +17,9 @@ mod toolbar;
 pub const APP_ID: &str = "co.think3.OmaInk";
 
 fn main() -> gtk4::glib::ExitCode {
+    // `--install`, `--uninstall`, `--version`, `--help`: no GTK needed.
+    if let Some(code) = install::handle_args() {
+        return gtk4::glib::ExitCode::from(code as u8);
+    }
     app::run()
 }

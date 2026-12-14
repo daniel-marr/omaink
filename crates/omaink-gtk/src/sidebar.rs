@@ -28,7 +28,7 @@ enum RowRef {
 #[derive(Clone)]
 pub struct Sidebar {
     pub widget: gtk::Box,
-    /// NOTES header; the app size-groups it with the draw toolbar so the
+    /// Notes header; the app size-groups it with the draw toolbar so the
     /// search box starts level with the top of the page.
     pub header: gtk::Box,
     inner: Rc<Inner>,
@@ -69,7 +69,7 @@ impl Sidebar {
         header.set_valign(gtk::Align::Fill);
         header.set_margin_start(14);
         header.set_margin_end(10);
-        let title = gtk::Label::new(Some("NOTES"));
+        let title = gtk::Label::new(Some("Notes"));
         title.add_css_class("heading");
         title.set_hexpand(true);
         title.set_xalign(0.0);
@@ -86,10 +86,50 @@ impl Sidebar {
         let search = gtk::SearchEntry::new();
         search.set_placeholder_text(Some("Search notes"));
         search.add_css_class("sidebar-search");
-        search.set_margin_start(10);
-        search.set_margin_end(10);
-        search.set_margin_bottom(4);
-        widget.append(&search);
+        // No magnifying glass and no clear (✕) button: the kit's text field
+        // is the text alone; Esc clears and leaves it.
+        let mut child = search.first_child();
+        while let Some(c) = child {
+            if c.is::<gtk::Image>() {
+                c.set_visible(false);
+            }
+            child = c.next_sibling();
+        }
+        // "/" key hint at the right of the field: press / anywhere to search.
+        // Hidden while the field has focus or holds a query.
+        let key_hint = gtk::Label::new(Some("/"));
+        key_hint.add_css_class("key-hint");
+        key_hint.set_halign(gtk::Align::End);
+        key_hint.set_valign(gtk::Align::Center);
+        key_hint.set_margin_end(7);
+        key_hint.set_can_target(false);
+        let search_box = gtk::Overlay::new();
+        search_box.set_child(Some(&search));
+        search_box.add_overlay(&key_hint);
+        search_box.set_margin_start(10);
+        search_box.set_margin_end(10);
+        search_box.set_margin_bottom(4);
+        {
+            let focused = Rc::new(std::cell::Cell::new(false));
+            let update = {
+                let (hint, search, focused) = (key_hint.clone(), search.clone(), focused.clone());
+                Rc::new(move || hint.set_visible(!focused.get() && search.text().is_empty()))
+            };
+            let fc = gtk::EventControllerFocus::new();
+            let (f, u) = (focused.clone(), update.clone());
+            fc.connect_enter(move |_| {
+                f.set(true);
+                u();
+            });
+            let (f, u) = (focused, update.clone());
+            fc.connect_leave(move |_| {
+                f.set(false);
+                u();
+            });
+            search.add_controller(fc);
+            search.connect_changed(move |_| update());
+        }
+        widget.append(&search_box);
 
         // Tree.
         let list = gtk::ListBox::new();
@@ -119,6 +159,7 @@ impl Sidebar {
         let switcher = gtk::MenuButton::new();
         switcher.add_css_class("flat");
         switcher.set_hexpand(true);
+        switcher.set_direction(gtk::ArrowType::Up);
         switcher.set_tooltip_text(Some("Switch or create notebook"));
         let sw_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         sw_box.append(&gtk::Image::from_icon_name("pan-up-symbolic"));
@@ -249,7 +290,7 @@ impl Sidebar {
         }
 
         sidebar.build_switcher_popover(&switcher);
-        sidebar.build_help_popover(&help_btn);
+        sidebar.build_help_popover(&help_btn, &switcher);
         {
             let sb = sidebar.clone();
             gear_btn.connect_clicked(move |_| {
@@ -264,12 +305,16 @@ impl Sidebar {
                 *sb.inner.query.borrow_mut() = e.text().trim().to_lowercase();
                 sb.refresh();
             });
-            // Esc clears the search and returns to the full tree.
+            // Esc clears the search, returns to the full tree and leaves the
+            // field (focus goes back to the window, so / reopens it).
             let sb = sidebar.clone();
             search.connect_stop_search(move |e| {
                 e.set_text("");
                 *sb.inner.query.borrow_mut() = String::new();
                 sb.refresh();
+                if let Some(win) = e.root().and_downcast::<gtk::Window>() {
+                    gtk::prelude::GtkWindowExt::set_focus(&win, None::<&gtk::Widget>);
+                }
             });
         }
         sidebar.refresh();
@@ -677,7 +722,7 @@ impl Sidebar {
             .build();
         btn.add_css_class("flat");
         btn.add_css_class("row-menu");
-        let popover = gtk::Popover::new();
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
         vbox.set_margin_top(4);
         vbox.set_margin_bottom(4);
@@ -763,7 +808,7 @@ impl Sidebar {
     fn build_switcher_popover(&self, button: &gtk::MenuButton) {
         let sb = self.clone();
         button.set_create_popup_func(move |button| {
-            let popover = gtk::Popover::new();
+            let popover = gtk::Popover::builder().has_arrow(false).build();
             let vbox = gtk::Box::new(gtk::Orientation::Vertical, 2);
             vbox.set_margin_top(6);
             vbox.set_margin_bottom(6);
@@ -791,7 +836,8 @@ impl Sidebar {
                     .tooltip_text("Notebook actions")
                     .build();
                 kebab.add_css_class("flat");
-                let kpop = gtk::Popover::new();
+                kebab.add_css_class("row-menu");
+                let kpop = gtk::Popover::builder().has_arrow(false).build();
                 let kv = gtk::Box::new(gtk::Orientation::Vertical, 2);
                 kv.set_margin_top(4);
                 kv.set_margin_bottom(4);
@@ -849,12 +895,17 @@ impl Sidebar {
             });
             vbox.append(&new_btn);
             popover.set_child(Some(&vbox));
+            // After set_popover: the MenuButton sets position from its
+            // direction when the popover is attached.
             button.set_popover(Some(&popover));
+            float_above(&popover, gtk::Align::Start);
         });
     }
 
-    fn build_help_popover(&self, button: &gtk::Button) {
-        let popover = gtk::Popover::new();
+    /// `align_to`: the popover's left edge lines up with this widget's (the
+    /// notebook switcher), like the switcher's own menu.
+    fn build_help_popover(&self, button: &gtk::Button, align_to: &gtk::MenuButton) {
+        let popover = gtk::Popover::builder().has_arrow(false).build();
         popover.set_parent(button);
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 4);
         vbox.set_margin_top(10);
@@ -869,24 +920,25 @@ impl Sidebar {
             ("Ctrl+Z / Ctrl+Shift+Z", "Undo / Redo"),
             ("F9", "Toggle sidebar"),
             ("F11", "Fullscreen canvas"),
-            ("Ctrl+F", "Search note titles (Esc clears)"),
+            ("/ or Ctrl+F", "Search note titles (Esc clears and leaves)"),
             ("Ctrl+= / Ctrl+−", "Zoom in / out"),
             ("Ctrl+0", "Reset view (100%, top-left)"),
             ("Insert space tool", "Drag down from a line to push content down; up to close a gap"),
             ("Scroll / middle-drag", "Pan"),
             ("Ctrl+Scroll", "Zoom"),
-            ("Text tool: click the page", "New text box (click a box to edit)"),
+            ("Text tool: click / drag the page", "New text box (drag sets its width)"),
             ("Click T again", "Text settings: style, size, color, lists"),
             ("Double-click a text box", "Edit it (in Select)"),
             ("Ctrl+B / I / U", "Bold / italic / underline"),
             ("Ctrl+Shift+H", "Highlight"),
             ("Ctrl+1", "Checkbox: add / tick / untick"),
-            ("Esc", "Finish editing"),
+            ("Esc / click off the box", "Finish editing (back to the pointer)"),
             ("Ctrl+C / X / V", "Copy / cut / paste (images too)"),
             ("Delete", "Delete selection"),
             ("Pointer: drag empty canvas", "Select everything in the box"),
             ("Shift+click / Shift+drag", "Add to / remove from selection"),
             ("Drag a corner handle", "Resize selection"),
+            ("Drag a text box's side edge", "Change its width (text keeps its size)"),
             ("Shift while drawing a shape", "Square / circle / 45°"),
             ("Toolbar image button", "Insert images from files"),
             ("Right-click / hold an image", "Pin to background / delete"),
@@ -904,7 +956,19 @@ impl Sidebar {
             vbox.append(&line);
         }
         popover.set_child(Some(&vbox));
-        button.connect_clicked(move |_| popover.popup());
+        float_above(&popover, gtk::Align::Start);
+        let align_to = align_to.downgrade();
+        button.connect_clicked(move |b| {
+            // Point at a rect that starts at the switcher's left edge, so the
+            // popover opens from there instead of centred on the ? button.
+            let (left, top) = align_to
+                .upgrade()
+                .and_then(|a| a.compute_point(b, &gtk::graphene::Point::new(0.0, 0.0)))
+                .map_or((0, 0), |p| (p.x().round() as i32, p.y().round() as i32));
+            let rect = gdk::Rectangle::new(left, top, b.width() - left, b.height() - top);
+            popover.set_pointing_to(Some(&rect));
+            popover.popup();
+        });
     }
 
     fn prompt_new_notebook(&self) {
@@ -916,7 +980,6 @@ impl Sidebar {
         dialog.set_extra_child(Some(&entry));
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("create", "Create");
-        dialog.set_response_appearance("create", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("create"));
         dialog.set_close_response("cancel");
         let sb = self.clone();
@@ -947,7 +1010,6 @@ impl Sidebar {
         dialog.set_extra_child(Some(&entry));
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("ok", verb);
-        dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("ok"));
         dialog.set_close_response("cancel");
         let e = entry.clone();
@@ -1149,7 +1211,6 @@ impl Sidebar {
         dialog.set_extra_child(Some(&entry));
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("rename", "Rename");
-        dialog.set_response_appearance("rename", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("rename"));
         dialog.set_close_response("cancel");
         let sb = self.clone();
@@ -1299,4 +1360,12 @@ fn flat_button(label: &str) -> gtk::Button {
         child.set_xalign(0.0);
     }
     b
+}
+
+/// Bottom-bar popovers open upward, clear of the bar (so its buttons stay
+/// usable to close them), aligned so they stay inside the window.
+fn float_above(popover: &gtk::Popover, align: gtk::Align) {
+    popover.set_position(gtk::PositionType::Top);
+    popover.set_halign(align);
+    popover.set_offset(0, -6);
 }

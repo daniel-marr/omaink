@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: Install toolchain and GTK4 + libadwaita
         run: |
-          pacman -Syu --noconfirm --needed base-devel git rust gtk4 libadwaita desktop-file-utils xorg-server-xvfb
+          pacman -Syu --noconfirm --needed base-devel git rust gtk4 libadwaita json-glib desktop-file-utils xorg-server-xvfb
       - uses: actions/checkout@v4
       - name: Build workspace
         run: cargo build --workspace --locked

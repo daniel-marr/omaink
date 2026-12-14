@@ -1,0 +1,45 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+# Builds the release binary in an Arch container (GTK 4.18+ / libadwaita 1.6+,
+# the same libraries Omarchy ships) and attaches it, with its SHA-256, to a
+# GitHub release for the tag. install.sh downloads these two files.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install toolchain and libraries
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git rust gtk4 libadwaita json-glib desktop-file-utils xorg-server-xvfb github-cli
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the crate version
+        run: |
+          crate="v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          [ "$crate" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != Cargo.toml $crate"; exit 1; }
+      - name: Test
+        run: xvfb-run -a cargo test --workspace --locked
+      - name: Build
+        run: |
+          cargo build --release --locked -p omaink-gtk
+          mkdir dist
+          install -m755 target/release/omaink dist/omaink-x86_64-linux
+          strip dist/omaink-x86_64-linux
+          cd dist && sha256sum omaink-x86_64-linux > omaink-x86_64-linux.sha256
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # Release notes: this version's CHANGELOG section if there is one.
+          awk -v v="${GITHUB_REF_NAME#v}" '
+            $0 ~ "^## " { if (found) exit; if (index($0, v)) { found=1; next } }
+            found { print }' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "OmaInk ${GITHUB_REF_NAME}" --notes-file notes.md

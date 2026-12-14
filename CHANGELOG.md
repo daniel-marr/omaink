@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.2 — 2026-12-14
 
 - Text tool: press and drag on the page to draw the new text box at the width you want; a plain click still opens one at the default width. The text wraps to that width and the height follows the text.
 - Selected text box: drag its left or right edge (the bar handles) to change the wrap width; the text reflows and keeps its size. Corner handles still scale.
@@ -8,6 +8,7 @@
 - Toolbar: the Text button moved to the end of its group, next to the eraser.
 - Sidebar bottom bar: the notebook switcher and shortcuts popovers open above the bar (its buttons stay clickable) and both line up with the notebook switcher's left edge, inside the window. The shortcuts list covers the new text box gestures.
 - Press / anywhere (outside a text field) to jump to the note search; a "/" keycap in the field shows the shortcut while it is empty and unfocused. Esc clears the search and leaves the field. The field has no clear (✕) button.
+- Single-binary install: `curl -fsSL https://raw.githubusercontent.com/daniel-marr/omaink/main/install.sh | bash`, or `omaink --install` / `--uninstall` from the binary alone (desktop entry and icons are compiled in). Releases are built and published by CI from version tags.
 - Text boxes always fit their text: the stored height is refreshed whenever the box is laid out, so the selection frame and hit area never fall short when line spacing, rules or the font change.
 - The app now looks like Omarchy's own apps: built on
   [omarchy-ui](https://github.com/omacom/omarchy-ui) (vendored and compiled

@@ -29,6 +29,18 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Write the open note, keeping the folder and order the file already has.
+/// The sidebar moves notes by rewriting the file directly, so the open note's
+/// in-memory copy can hold a stale placement; without this, a rename or an
+/// autosave after a move would put the note back where it was opened from.
+fn write_open_note(path: &Path, doc: &mut NoteDoc, modified: u64) -> store::Result<()> {
+    if let Ok(meta) = store::read_note_meta(path) {
+        doc.folder = meta.folder;
+        doc.order_key = meta.order_key;
+    }
+    store::write_note(path, doc, modified)
+}
+
 pub struct Storage {
     doc: RefCell<NoteDoc>,
     path: RefCell<PathBuf>,
@@ -62,6 +74,13 @@ impl Storage {
         })
     }
 
+    /// Keep the in-memory doc's folder/order in step with what was written.
+    fn adopt_placement(&self, written: &NoteDoc) {
+        let mut d = self.doc.borrow_mut();
+        d.folder = written.folder;
+        d.order_key = written.order_key.clone();
+    }
+
     pub fn current_path(&self) -> PathBuf {
         self.path.borrow().clone()
     }
@@ -84,7 +103,9 @@ impl Storage {
         let (revision, content) = canvas.content_snapshot();
         let mut doc = self.doc.borrow().clone();
         doc.content = content;
-        if let Err(e) = store::write_note(&self.path.borrow(), &doc, now_ms()) {
+        let res = write_open_note(&self.path.borrow(), &mut doc, now_ms());
+        self.adopt_placement(&doc);
+        if let Err(e) = res {
             tracing::error!("background save failed: {e}");
             return;
         }
@@ -149,7 +170,9 @@ impl Storage {
         let (revision, content) = canvas.content_snapshot();
         let mut doc = self.doc.borrow().clone();
         doc.content = content;
-        if let Err(e) = store::write_note(&self.path.borrow(), &doc, now_ms()) {
+        let res = write_open_note(&self.path.borrow(), &mut doc, now_ms());
+        self.adopt_placement(&doc);
+        if let Err(e) = res {
             tracing::error!("title save failed: {e}");
             return;
         }
@@ -210,10 +233,15 @@ impl Storage {
         let canvas_weak = canvas.downgrade();
         glib::spawn_future_local(async move {
             let result =
-                gio::spawn_blocking(move || store::write_note(&path, &doc, modified)).await;
+                gio::spawn_blocking(move || {
+                    let mut doc = doc;
+                    write_open_note(&path, &mut doc, modified).map(|()| doc)
+                })
+                .await;
             storage.saving.set(false);
             match result {
-                Ok(Ok(())) => {
+                Ok(Ok(doc)) => {
+                    storage.adopt_placement(&doc);
                     if revision > storage.last_saved.get() {
                         storage.last_saved.set(revision);
                     }
@@ -246,8 +274,39 @@ impl Storage {
             return Ok(());
         }
         doc.content = content;
-        store::write_note(&self.path.borrow(), &doc, now_ms())?;
+        let res = write_open_note(&self.path.borrow(), &mut doc, now_ms());
+        self.adopt_placement(&doc);
+        res?;
         self.last_saved.set(revision);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: renaming (or autosaving) the open note after it was moved
+    /// into a folder must not put it back at the top level.
+    #[test]
+    fn open_note_write_keeps_folder_set_by_a_move() {
+        let root = tempfile::tempdir().unwrap();
+        let nb = store::create_notebook(root.path(), "NB", 1).unwrap();
+        let folder = store::create_folder(&nb, "Projects", None).unwrap();
+        let (opened, path) = store::create_note(&nb, "Note", None).unwrap();
+
+        // The sidebar moves the note while it is open.
+        store::set_note_order(&path, "b0".into(), Some(folder.id)).unwrap();
+
+        // The open note's stale copy is renamed and written.
+        let mut doc = opened;
+        doc.title = "Renamed".into();
+        write_open_note(&path, &mut doc, now_ms()).unwrap();
+
+        let meta = store::read_note_meta(&path).unwrap();
+        assert_eq!(meta.title, "Renamed");
+        assert_eq!(meta.folder, Some(folder.id));
+        assert_eq!(meta.order_key, "b0");
+        assert_eq!(doc.folder, Some(folder.id));
     }
 }

@@ -14,6 +14,12 @@ Status: alpha (0.1.0-alpha.2). Daily-driven on one machine; not yet tested elsew
 Intended Omarchy target: 4 / Hyprland (Wayland).
 Tested Omarchy versions: 4.0.4 only, on a single development machine with an XP-Pen Artist 15.6 Pro (see [VERIFICATION.md](VERIFICATION.md)).
 
+![OmaInk in the Tokyo Night theme: a ruled page with a checklist, a numbered budget, bullet notes and pen sketches of a desk layout, with the notebook sidebar and the pen toolbar](packaging/screenshots/omaink-screenshot.png)
+
+The same note under the light Catppuccin Latte theme: the app follows whichever Omarchy theme is active.
+
+![OmaInk in the Catppuccin Latte theme, showing the same note](packaging/screenshots/omaink-screenshot-light.png)
+
 ## Features
 
 - **Ink**: pressure-sensitive pen, pencil and highlighter presets with colours and widths; stroke and area erasers; pen side button = hold for eraser; the pen's eraser end erases whole strokes.
@@ -83,10 +89,6 @@ cargo run -p omaink-gtk --release
 - `crates/omaink-gtk` — GTK4/libadwaita shell, binary `omaink`
 - `vendor/omarchy-ui` — the omarchy-ui GTK kit and theme resolver (MIT), compiled in; see its `VENDORED.md`
 - `packaging/` — desktop entry, icon (`co.think3.OmaInk`), logo source, screenshots and `install-local.sh`
-
-## Screenshot
-
-![OmaInk showing a handwritten note with sketches, checkboxes and the pen toolbar](packaging/screenshots/omaink-screenshot.png)
 
 ## Evidence
 

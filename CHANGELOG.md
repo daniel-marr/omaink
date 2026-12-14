@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- README: new screenshots of the current UI (Tokyo Night and Catppuccin Latte), shown at the top.
+
 ## 0.1.0-alpha.2 — 2026-12-14
 
 - Text tool: press and drag on the page to draw the new text box at the width you want; a plain click still opens one at the default width. The text wraps to that width and the height follows the text.

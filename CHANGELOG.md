@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.4 — 2026-12-16
+
+- New folders open with their sidebar name field focused and "New folder" selected: type a name and press Enter, as new notes do.
+- Shape flyout: the line/arrow/rectangle/ellipse icons get the same 1px rim as the pen preview, so a dark shape colour shows on a dark theme (and a light one on a light theme).
+
 ## 0.1.0-alpha.3 — 2026-12-15
 
 - README: new screenshots of the current UI (Tokyo Night and Catppuccin Latte), shown at the top.

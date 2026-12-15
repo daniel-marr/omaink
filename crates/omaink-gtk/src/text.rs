@@ -912,7 +912,7 @@ impl TextEditor {
         self.css.load_from_string(&format!(
             "textview.oma-text-editor, textview.oma-text-editor text {{ background: transparent; color: {fg}; caret-color: {fg}; font-size: {font_px:.2}px; padding: 0; }}
              textview.oma-text-editor {{ outline: 1px dashed {border}; outline-offset: 3px; }}
-             textview.oma-text-editor text selection {{ background-color: {ac}; }}"
+             textview.oma-text-editor text selection {{ background-color: {ac}; color: {fg}; }}"
         ));
         // Measure the line box the TextView will really use (it can exceed
         // the font's ascent+descent), so lines land exactly on the rules.

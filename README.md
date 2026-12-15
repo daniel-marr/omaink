@@ -10,7 +10,7 @@ OmaInk is an independent community project, not affiliated with or endorsed by O
 
 > **Alpha.** OmaInk is early software for testing and feedback. Expect rough edges and changes; keep backups of notes you care about. Please report problems via [GitHub Issues](../../issues).
 
-Status: alpha (0.1.0-alpha.2). Daily-driven on one machine; not yet tested elsewhere.
+Status: alpha (0.1.0-alpha.3). Daily-driven on one machine; not yet tested elsewhere.
 Intended Omarchy target: 4 / Hyprland (Wayland).
 Tested Omarchy versions: 4.0.4 only, on a single development machine with an XP-Pen Artist 15.6 Pro (see [VERIFICATION.md](VERIFICATION.md)).
 
@@ -38,7 +38,7 @@ One command, per user, no root for OmaInk itself (Omarchy or any Arch-based Wayl
 curl -fsSL https://raw.githubusercontent.com/daniel-marr/omarchy-app-omaink/main/install.sh | bash
 ```
 
-[`install.sh`](install.sh) installs any missing system libraries (`gtk4`, `libadwaita`, `json-glib`) with pacman, downloads the latest release binary from [Releases](../../releases), checks its SHA-256, and runs `omaink --install`. To pin a version: `OMAINK_VERSION=v0.1.0-alpha.2 bash install.sh`. Prefer not to pipe into bash? Download `omaink-x86_64-linux` from Releases yourself, then:
+[`install.sh`](install.sh) installs any missing system libraries (`gtk4`, `libadwaita`, `json-glib`) with pacman, downloads the latest release binary from [Releases](../../releases), checks its SHA-256, and runs `omaink --install`. To pin a version: `OMAINK_VERSION=v0.1.0-alpha.3 bash install.sh`. Prefer not to pipe into bash? Download `omaink-x86_64-linux` from Releases yourself, then:
 
 ```sh
 chmod +x omaink-x86_64-linux && ./omaink-x86_64-linux --install

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.3 — 2026-12-15
 
 - README: new screenshots of the current UI (Tokyo Night and Catppuccin Latte), shown at the top.
 - Repository renamed to `omarchy-app-omaink`; the install command, README and crate metadata point at the new name (old URLs redirect).

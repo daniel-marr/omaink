@@ -262,15 +262,15 @@ impl Library {
         result.map(|(doc, path)| (doc.id, path))
     }
 
-    pub fn new_folder(&self, parent: Option<FolderId>) {
+    /// Create a folder; returns its id.
+    pub fn new_folder(&self, parent: Option<FolderId>) -> Option<FolderId> {
         self.ensure_notebook();
-        {
+        let id = {
             let guard = self.current.borrow();
-            if let Some(nb) = guard.as_ref() {
-                let _ = store::create_folder(nb, "New folder", parent);
-            }
-        }
+            guard.as_ref().and_then(|nb| store::create_folder(nb, "New folder", parent).ok()).map(|f| f.id)
+        };
         self.rescan_current();
+        id
     }
 
     pub fn rename_note_on_disk(&self, path: &std::path::Path, title: &str) {

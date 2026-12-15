@@ -19,7 +19,7 @@ use crate::library::{Library, Row};
 
 const INDENT: i32 = 14;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum RowRef {
     Folder(FolderId),
     Note { path: PathBuf },
@@ -48,9 +48,9 @@ struct Inner {
     anchor: RefCell<Option<PathBuf>>,
     row_refs: RefCell<Vec<RowRef>>,
     editing: RefCell<Option<usize>>,
-    /// A note whose row should open in the inline rename field on the next
-    /// rebuild (set when a note is created).
-    rename_next: RefCell<Option<PathBuf>>,
+    /// A row that should open in the inline rename field on the next
+    /// rebuild (set when a note or folder is created).
+    rename_next: RefCell<Option<RowRef>>,
     collapsed: RefCell<HashSet<FolderId>>,
     drag: RefCell<Option<RowRef>>,
     on_open_note: RefCell<Option<Box<dyn Fn(&Path)>>>,
@@ -268,8 +268,7 @@ impl Sidebar {
         new_note_btn.connect_clicked(move |_| sb.create_note(None));
         let sb = sidebar.clone();
         new_folder_btn.connect_clicked(move |_| {
-            sb.inner.library.new_folder(None);
-            sb.refresh_idle();
+            sb.create_folder(None);
         });
 
         // Drop onto empty space below rows → move to top level, at the end.
@@ -368,7 +367,23 @@ impl Sidebar {
         }
         self.set_selected(&path);
         self.open_path(&path);
-        *self.inner.rename_next.borrow_mut() = Some(path);
+        *self.inner.rename_next.borrow_mut() = Some(RowRef::Note { path });
+        self.refresh_idle();
+    }
+
+    /// Create a folder and put its row straight into the rename field
+    /// ("New folder" selected): type a name, then Enter.
+    fn create_folder(&self, parent: Option<FolderId>) {
+        let Some(id) = self.inner.library.new_folder(parent) else {
+            self.refresh_idle();
+            return;
+        };
+        if !self.inner.query.borrow().is_empty() {
+            // A title filter would hide the new row.
+            self.inner.search.set_text("");
+            self.inner.query.borrow_mut().clear();
+        }
+        *self.inner.rename_next.borrow_mut() = Some(RowRef::Folder(id));
         self.refresh_idle();
     }
 
@@ -484,7 +499,11 @@ impl Sidebar {
             }
 
             let is_selected = matches!(&row, Row::Note { path, .. } if selected.as_deref() == Some(path.as_path()));
-            if matches!(&row, Row::Note { path, .. } if rename_next.as_deref() == Some(path.as_path())) {
+            let row_ref = match &row {
+                Row::Folder { id, .. } => RowRef::Folder(*id),
+                Row::Note { path, .. } => RowRef::Note { path: path.clone() },
+            };
+            if rename_next.as_ref() == Some(&row_ref) {
                 editing = Some(visible_idx);
                 *self.inner.editing.borrow_mut() = editing;
             }

@@ -1889,27 +1889,25 @@ impl Toolbar {
             let w = w as f64;
             let h = h as f64;
             let rgba = rgba_of(&t.inner.canvas, *t.inner.shape_color.borrow());
-            set_source(cr, rgba, 1.0);
-            cr.set_line_width(1.8);
-            cr.set_line_cap(gtk::cairo::LineCap::Round);
-            match kind {
+            // Each subpath is traced and stroked on its own (the arrow has two).
+            let paths = |cr: &gtk::cairo::Context, stroke: &dyn Fn(&gtk::cairo::Context)| match kind {
                 ShapeKind::Line => {
                     cr.move_to(w * 0.18, h * 0.78);
                     cr.line_to(w * 0.82, h * 0.22);
-                    let _ = cr.stroke();
+                    stroke(cr);
                 }
                 ShapeKind::Arrow => {
                     cr.move_to(w * 0.18, h * 0.78);
                     cr.line_to(w * 0.78, h * 0.26);
-                    let _ = cr.stroke();
+                    stroke(cr);
                     cr.move_to(w * 0.56, h * 0.24);
                     cr.line_to(w * 0.80, h * 0.24);
                     cr.line_to(w * 0.80, h * 0.48);
-                    let _ = cr.stroke();
+                    stroke(cr);
                 }
                 ShapeKind::Rect => {
                     cr.rectangle(w * 0.18, h * 0.26, w * 0.64, h * 0.48);
-                    let _ = cr.stroke();
+                    stroke(cr);
                 }
                 ShapeKind::Ellipse => {
                     let _ = cr.save();
@@ -1917,9 +1915,28 @@ impl Toolbar {
                     cr.scale(1.0, 0.68);
                     cr.arc(0.0, 0.0, w * 0.32, 0.0, std::f64::consts::TAU);
                     let _ = cr.restore();
-                    let _ = cr.stroke();
+                    stroke(cr);
                 }
-            }
+            };
+            // Outlined like the pen preview: a 1px rim in the control border
+            // colour traced around the stroke, so dark inks show on a dark
+            // theme and light inks on a light one.
+            const LW: f64 = 1.8;
+            cr.set_line_cap(gtk::cairo::LineCap::Round);
+            cr.set_line_join(gtk::cairo::LineJoin::Round);
+            let rim = omarchy_gtk::Theme::default()
+                .paint_color("controls.normal.border.color")
+                .unwrap_or_else(|| track());
+            set_source(cr, rim, rim.alpha() as f64);
+            cr.set_line_width(LW + 2.0);
+            paths(cr, &|cr| {
+                let _ = cr.stroke();
+            });
+            set_source(cr, rgba, 1.0);
+            cr.set_line_width(LW);
+            paths(cr, &|cr| {
+                let _ = cr.stroke();
+            });
             if t.inner.mode.get() == Mode::Shape(kind) {
                 set_source(cr, theme_color("palette.accent"), 1.0);
                 cr.set_line_width(1.2);
